@@ -1,0 +1,27 @@
+{$SITE_ADDRESS::80} {
+	encode gzip
+
+	handle /api/* {
+		reverse_proxy app-1:4000 {
+			lb_policy least_conn
+			health_uri /api/health
+			health_interval 10s
+			health_timeout 3s
+		}
+	}
+
+	handle /ws {
+		reverse_proxy app-1:4000 {
+			lb_policy least_conn
+			health_uri /api/health
+			health_interval 10s
+			health_timeout 3s
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

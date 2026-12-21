@@ -8,7 +8,6 @@ build/
 .DS_Store
 
 # Local planning & reference docs (not for GitHub)
-docs/blueprint.md
-krikbuzz_live_final_architecture_engineering_blueprint.md
-Krikbuzz Live — Final Locked-In Architecture & Engineering Blueprint.pdf
+blueprint.md
+Blueprint.pdf
 *.pdf

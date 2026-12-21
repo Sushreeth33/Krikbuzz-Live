@@ -1,0 +1,22 @@
+{
+  "name": "krikbuzz-live",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @krikbuzz/shared && concurrently -k \"npm run dev -w @krikbuzz/server\" \"npm run dev -w @krikbuzz/web\"",
+    "build": "npm run build -w @krikbuzz/shared && npm run build -w @krikbuzz/server && npm run build -w @krikbuzz/web",
+    "typecheck": "npm run build -w @krikbuzz/shared && npm run typecheck --workspaces --if-present",
+    "test": "npm run build -w @krikbuzz/shared && npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
