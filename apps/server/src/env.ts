@@ -10,6 +10,19 @@ const envSchema = z.object({
     .url()
     .default("postgresql://krikbuzz:krikbuzz@localhost:5432/krikbuzz"),
   REDIS_URL: z.string().url().default("redis://localhost:6379"),
+  JWT_SECRET: z
+    .string()
+    .min(16)
+    .default("dev-only-change-me-krikbuzz-jwt-secret"),
+  JWT_EXPIRES_IN: z.string().min(1).default("7d"),
+  ADMIN_EMAIL: z.string().email().optional(),
+  ADMIN_PASSWORD: z.string().min(8).optional(),
+  ADMIN_NAME: z.string().min(1).default("Krikbuzz Admin"),
+  SIMULATOR_TICK_MS: z.coerce.number().int().positive().default(2500),
+  ENABLE_SIMULATOR: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

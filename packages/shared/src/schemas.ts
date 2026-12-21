@@ -1,0 +1,108 @@
+import { z } from "zod";
+
+export const userRoleSchema = z.enum(["fan", "admin"]);
+export type UserRole = z.infer<typeof userRoleSchema>;
+
+export const matchStatusSchema = z.enum(["live", "completed"]);
+export type MatchStatus = z.infer<typeof matchStatusSchema>;
+
+export const extraTypeSchema = z.enum(["wide", "noball", "bye", "legbye"]);
+export type ExtraType = z.infer<typeof extraTypeSchema>;
+
+export const commentarySourceSchema = z.enum(["ai", "template"]);
+export type CommentarySource = z.infer<typeof commentarySourceSchema>;
+
+export const predictionBucketSchema = z.enum(["0-5", "6-10", "11+"]);
+export type PredictionBucket = z.infer<typeof predictionBucketSchema>;
+
+export const signupRequestSchema = z.object({
+  email: z.string().trim().email().max(255),
+  password: z.string().min(8).max(128),
+  name: z.string().trim().min(1).max(100),
+});
+export type SignupRequest = z.infer<typeof signupRequestSchema>;
+
+export const loginRequestSchema = z.object({
+  email: z.string().trim().email().max(255),
+  password: z.string().min(1).max(128),
+});
+export type LoginRequest = z.infer<typeof loginRequestSchema>;
+
+export const authUserSchema = z.object({
+  id: z.string().uuid(),
+  email: z.string().email(),
+  name: z.string(),
+  role: userRoleSchema,
+});
+export type AuthUser = z.infer<typeof authUserSchema>;
+
+export const simulateBallOverrideSchema = z
+  .object({
+    runsBat: z.number().int().min(0).max(6).optional(),
+    extras: z.number().int().min(0).max(10).optional(),
+    extraType: extraTypeSchema.nullable().optional(),
+    isWicket: z.boolean().optional(),
+    wicketType: z.string().trim().min(1).max(40).nullable().optional(),
+    playerOut: z.string().trim().min(1).max(80).nullable().optional(),
+    striker: z.string().trim().min(1).max(80).optional(),
+    nonStriker: z.string().trim().min(1).max(80).optional(),
+    bowler: z.string().trim().min(1).max(80).optional(),
+    commentary: z.string().trim().min(1).max(500).optional(),
+  })
+  .optional();
+export type SimulateBallOverride = z.infer<typeof simulateBallOverrideSchema>;
+
+export const ballRecordSchema = z.object({
+  matchId: z.string(),
+  cycle: z.number().int().positive(),
+  seq: z.number().int().positive(),
+  innings: z.union([z.literal(1), z.literal(2)]),
+  overNumber: z.number().int().positive(),
+  ballInOver: z.number().int().min(0).max(6),
+  isLegal: z.boolean(),
+  runsBat: z.number().int().min(0).max(6),
+  extras: z.number().int().min(0),
+  extraType: extraTypeSchema.nullable(),
+  isWicket: z.boolean(),
+  wicketType: z.string().nullable(),
+  playerOut: z.string().nullable(),
+  striker: z.string(),
+  nonStriker: z.string(),
+  bowler: z.string(),
+  commentary: z.string(),
+  commentarySource: commentarySourceSchema,
+  createdAt: z.string(),
+});
+export type BallRecord = z.infer<typeof ballRecordSchema>;
+
+export const predictionWindowSchema = z.object({
+  cycle: z.number().int().positive(),
+  innings: z.union([z.literal(1), z.literal(2)]),
+  over: z.number().int().positive(),
+});
+export type PredictionWindow = z.infer<typeof predictionWindowSchema>;
+
+export const matchRecordSchema = z.object({
+  id: z.string(),
+  teamA: z.string(),
+  teamB: z.string(),
+  status: matchStatusSchema,
+  cycle: z.number().int().positive(),
+  currentInnings: z.union([z.literal(1), z.literal(2)]),
+  currentOver: z.number().int().positive(),
+  currentLegalBall: z.number().int().min(0).max(6),
+  latestSeq: z.number().int().min(0),
+  maxOvers: z.number().int().positive(),
+  target: z.number().int().positive().nullable(),
+  openCycle: z.number().int().positive(),
+  openInnings: z.union([z.literal(1), z.literal(2)]),
+  openOver: z.number().int().positive(),
+});
+export type MatchRecord = z.infer<typeof matchRecordSchema>;
+
+export const createPredictionSchema = z.object({
+  innings: z.union([z.literal(1), z.literal(2)]),
+  over: z.number().int().min(1).max(20),
+  bucket: predictionBucketSchema,
+});
+export type CreatePredictionRequest = z.infer<typeof createPredictionSchema>;

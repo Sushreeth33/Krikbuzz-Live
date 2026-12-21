@@ -1,3 +1,6 @@
+export * from "./schemas.js";
+export * from "./cricket.js";
+
 export const HEALTH_STATUS_OK = "ok" as const;
 
 export const DEFAULT_INSTANCE_ID = "app-1";
@@ -39,10 +42,20 @@ export interface WsCommentaryUpdateEvent {
 export interface WsMatchResetEvent {
   type: "match_reset";
   lastSeq: number;
+  cycle?: number;
+  innings?: number;
+}
+
+export interface WsPredictionWindowEvent {
+  type: "prediction_window";
+  cycle: number;
+  innings: 1 | 2;
+  over: number;
 }
 
 export type WsServerEvent =
   | WsHelloEvent
   | WsBallEvent
   | WsCommentaryUpdateEvent
-  | WsMatchResetEvent;
+  | WsMatchResetEvent
+  | WsPredictionWindowEvent;
