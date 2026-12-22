@@ -23,6 +23,8 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((v) => v === "true"),
+  GEMINI_API_KEY: z.string().min(1).optional(),
+  GEMINI_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

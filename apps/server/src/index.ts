@@ -9,6 +9,7 @@ import {
   API_HEALTH_PATH,
   HEALTH_STATUS_OK,
   type HealthResponse,
+  type WsServerEvent,
 } from "@krikbuzz/shared";
 import { env } from "./env.js";
 import { closeDbPool, db } from "./db/index.js";
@@ -21,6 +22,15 @@ import {
   createSimulatorService,
 } from "./modules/engine/simulator.js";
 import { createMatchesRouter } from "./modules/matches/routes.js";
+import { createPredictionsRouter } from "./modules/predictions/routes.js";
+import { createPgPredictionStore } from "./modules/predictions/service.js";
+import { createChatRouter } from "./modules/chat/routes.js";
+import { createPgChatStore } from "./modules/chat/store.js";
+import {
+  createInMemoryChatRateLimiter,
+  createRedisChatRateLimiter,
+} from "./modules/chat/rateLimit.js";
+import { createGeminiClient } from "./modules/ai/gemini.js";
 import { createPgBallHistoryStore, WsHub } from "./ws/hub.js";
 import { attachWebSocketServer, type AttachedWsServer } from "./ws/index.js";
 
@@ -28,6 +38,10 @@ export interface AppMountOptions {
   instanceId?: string;
   authRouter?: Router;
   matchesRouter?: Router;
+  predictionsRouter?: Router;
+  chatRouter?: Router;
+  aiRouter?: Router;
+  pushRouter?: Router;
   hub?: WsHub;
 }
 
@@ -55,6 +69,18 @@ export function createApp(
   }
   if (opts.matchesRouter) {
     app.use("/api/matches", opts.matchesRouter);
+  }
+  if (opts.predictionsRouter) {
+    app.use("/api/matches", opts.predictionsRouter);
+  }
+  if (opts.chatRouter) {
+    app.use("/api/matches", opts.chatRouter);
+  }
+  if (opts.aiRouter) {
+    app.use("/api/matches", opts.aiRouter);
+  }
+  if (opts.pushRouter) {
+    app.use("/api/push", opts.pushRouter);
   }
 
   return app;
@@ -123,20 +149,27 @@ async function startServer(): Promise<void> {
     jwtExpiresIn: env.JWT_EXPIRES_IN,
   });
 
-  const { bowlNextDelivery } = createSimulatorService(
-    db,
-    async (matchId, event) => {
-      if (redis.redisPub.status === "ready") {
-        await redis.redisPub.publish(
-          `match:${matchId}:events`,
-          JSON.stringify(event),
-        );
-      } else {
-        // Local fallback keeps single-node dev working if Redis is temporarily down.
-        await hub.handlePubSubEvent(matchId, event);
-      }
-    },
-  );
+  const publishEvent = async (
+    matchId: string,
+    event: WsServerEvent | (Record<string, unknown> & { type: string }),
+  ) => {
+    if (redis.redisPub.status === "ready") {
+      await redis.redisPub.publish(
+        `match:${matchId}:events`,
+        JSON.stringify(event),
+      );
+    } else {
+      // Local fallback keeps single-node dev working if Redis is temporarily down.
+      await hub.handlePubSubEvent(matchId, event);
+    }
+  };
+
+  const gemini = createGeminiClient({
+    apiKey: env.GEMINI_API_KEY,
+    model: env.GEMINI_MODEL,
+  });
+
+  const { bowlNextDelivery } = createSimulatorService(db, publishEvent);
 
   const matchesRouter = createMatchesRouter({
     db,
@@ -145,10 +178,27 @@ async function startServer(): Promise<void> {
     requireAdmin,
   });
 
+  const predictionsRouter = createPredictionsRouter({
+    store: createPgPredictionStore(db),
+    requireAuth,
+    jwtSecret: env.JWT_SECRET,
+  });
+
+  const chatRouter = createChatRouter({
+    store: createPgChatStore(db),
+    rateLimiter: createRedisChatRateLimiter(redis.redisPub),
+    fallbackRateLimiter: createInMemoryChatRateLimiter(),
+    gemini,
+    requireAuth,
+    publishEvent,
+  });
+
   const { server, wsServer } = createHttpAndWsServer({
     instanceId: env.INSTANCE_ID,
     authRouter,
     matchesRouter,
+    predictionsRouter,
+    chatRouter,
     hub,
   });
 

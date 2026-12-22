@@ -6,14 +6,17 @@ import {
   isLegalDelivery,
   type BallRecord,
   type ExtraType,
+  type Scorecard,
   type SimulateBallOverride,
   type WsBallEvent,
+  type WsLeaderboardUpdateEvent,
   type WsMatchResetEvent,
   type WsPredictionWindowEvent,
 } from "@krikbuzz/shared";
 import type { AppDatabase } from "../../db/index.js";
 import type { AdvisoryLockHandle } from "../../db/advisoryLock.js";
 import { balls, matches } from "../../db/schema.js";
+import { settleOverPredictionsInTx } from "../predictions/service.js";
 import {
   buildTemplateCommentary,
   getBattingSquad,
@@ -23,14 +26,31 @@ import {
 
 export type EventPublisher = (
   matchId: string,
-  event: WsBallEvent | WsMatchResetEvent | WsPredictionWindowEvent,
+  event:
+    | WsBallEvent
+    | WsMatchResetEvent
+    | WsPredictionWindowEvent
+    | WsLeaderboardUpdateEvent,
 ) => Promise<void> | void;
 
 export interface BowlResult {
   ball: BallRecord;
+  scorecard: Scorecard;
   inningsEnded: boolean;
   cycleReset: boolean;
   reason: "target_chased" | "all_out" | "overs_done" | null;
+}
+
+export interface SimulatorHooks {
+  onBallBroadcast?: (payload: {
+    matchId: string;
+    ball: BallRecord;
+    scorecard: Scorecard;
+    inningsEnded: boolean;
+    cycleReset: boolean;
+    reason: "target_chased" | "all_out" | "overs_done" | null;
+    previousInningsBalls: BallRecord[];
+  }) => void;
 }
 
 export class MatchNotFoundError extends Error {
@@ -67,6 +87,7 @@ export function mapBallRow(row: typeof balls.$inferSelect): BallRecord {
 export function createSimulatorService(
   db: AppDatabase,
   publishEvent?: EventPublisher,
+  hooks?: SimulatorHooks,
 ) {
   /**
    * Single transactional ball ingestion path shared by both the 2.5s demo loop
@@ -78,8 +99,12 @@ export function createSimulatorService(
     override?: SimulateBallOverride,
   ): Promise<BowlResult> {
     const eventsToPublish: Array<
-      WsBallEvent | WsMatchResetEvent | WsPredictionWindowEvent
+      | WsBallEvent
+      | WsMatchResetEvent
+      | WsPredictionWindowEvent
+      | WsLeaderboardUpdateEvent
     > = [];
+    let allInningsBalls: BallRecord[] = [];
 
     const result = await db.transaction(async (tx) => {
       const [match] = await tx
@@ -229,28 +254,8 @@ export function createSimulatorService(
       }
 
       const ballRecord = mapBallRow(inserted);
-      const scorecard = computeScorecard(
-        [
-          ...inningsBalls.map((b) => ({
-            seq: b.seq,
-            innings: b.innings,
-            overNumber: b.overNumber,
-            ballInOver: b.ballInOver,
-            isLegal: b.isLegal,
-            runsBat: b.runsBat,
-            extras: b.extras,
-            extraType: (b.extraType as ExtraType | null) ?? null,
-            isWicket: b.isWicket,
-            wicketType: b.wicketType,
-            playerOut: b.playerOut,
-            striker: b.striker,
-            nonStriker: b.nonStriker,
-            bowler: b.bowler,
-          })),
-          ballRecord,
-        ],
-        { maxOvers, target },
-      );
+      allInningsBalls = [...inningsBalls.map(mapBallRow), ballRecord];
+      const scorecard = computeScorecard(allInningsBalls, { maxOvers, target });
 
       let nextCycle = cycle;
       let nextInnings: 1 | 2 = innings;
@@ -358,6 +363,25 @@ export function createSimulatorService(
         });
       }
 
+      const overCompleted = legal && ballInOver >= BALLS_PER_OVER;
+      if (overCompleted || scorecard.isComplete) {
+        const overSummary = scorecard.overSummaries.find(
+          (o) => o.overNumber === currentOver,
+        );
+        const settlement = await settleOverPredictionsInTx(tx, {
+          matchId,
+          cycle,
+          innings,
+          overNumber: currentOver,
+          actualRuns: overSummary?.runs ?? ballRecord.runsBat + ballRecord.extras,
+          inningsEnded: scorecard.isComplete,
+          partial: !overCompleted && scorecard.isComplete,
+        });
+        if (settlement.event) {
+          eventsToPublish.push(settlement.event);
+        }
+      }
+
       if (cycleReset) {
         eventsToPublish.push({
           type: "match_reset",
@@ -369,6 +393,7 @@ export function createSimulatorService(
 
       return {
         ball: ballRecord,
+        scorecard,
         inningsEnded,
         cycleReset,
         reason: scorecard.completionReason,
@@ -385,6 +410,24 @@ export function createSimulatorService(
             err,
           );
         }
+      }
+    }
+
+    // Fire-and-forget post-broadcast hooks (AI commentary, summaries, push).
+    // Never awaited on the ball broadcast path.
+    if (hooks?.onBallBroadcast) {
+      try {
+        hooks.onBallBroadcast({
+          matchId,
+          ball: result.ball,
+          scorecard: result.scorecard,
+          inningsEnded: result.inningsEnded,
+          cycleReset: result.cycleReset,
+          reason: result.reason,
+          previousInningsBalls: allInningsBalls,
+        });
+      } catch (err) {
+        console.error(`[simulator] onBallBroadcast error for ${matchId}:`, err);
       }
     }
 

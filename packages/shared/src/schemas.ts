@@ -106,3 +106,18 @@ export const createPredictionSchema = z.object({
   bucket: predictionBucketSchema,
 });
 export type CreatePredictionRequest = z.infer<typeof createPredictionSchema>;
+
+export const chatMessageRequestSchema = z.object({
+  text: z.string().trim().min(1).max(400),
+});
+export type ChatMessageRequest = z.infer<typeof chatMessageRequestSchema>;
+
+export const chatMessageRecordSchema = z.object({
+  id: z.string().uuid(),
+  matchId: z.string(),
+  userId: z.string().uuid(),
+  userName: z.string(),
+  text: z.string(),
+  createdAt: z.string(),
+});
+export type ChatMessageRecord = z.infer<typeof chatMessageRecordSchema>;
