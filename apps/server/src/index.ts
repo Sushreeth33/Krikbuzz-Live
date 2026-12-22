@@ -31,6 +31,19 @@ import {
   createRedisChatRateLimiter,
 } from "./modules/chat/rateLimit.js";
 import { createGeminiClient } from "./modules/ai/gemini.js";
+import {
+  createPgCommentaryStore,
+  upgradeBallCommentary,
+} from "./modules/ai/commentary.js";
+import {
+  createPgInningsSummaryStore,
+  generateAndPersistInningsSummary,
+} from "./modules/ai/summary.js";
+import { createRedisAskIntentCache } from "./modules/ai/ask.js";
+import {
+  createAiRouter,
+  createPgAskDataProvider,
+} from "./modules/ai/routes.js";
 import { createPgBallHistoryStore, WsHub } from "./ws/hub.js";
 import { attachWebSocketServer, type AttachedWsServer } from "./ws/index.js";
 
@@ -169,7 +182,52 @@ async function startServer(): Promise<void> {
     model: env.GEMINI_MODEL,
   });
 
-  const { bowlNextDelivery } = createSimulatorService(db, publishEvent);
+  const commentaryStore = createPgCommentaryStore(db);
+  const summaryStore = createPgInningsSummaryStore(db);
+  const askDataProvider = createPgAskDataProvider(db);
+
+  const { bowlNextDelivery } = createSimulatorService(db, publishEvent, {
+    onBallBroadcast: ({
+      matchId,
+      ball,
+      inningsEnded,
+      previousInningsBalls,
+    }) => {
+      // NEVER await LLM calls on the ball broadcast path.
+      void upgradeBallCommentary(ball, {
+        store: commentaryStore,
+        gemini,
+        publishEvent,
+      }).catch((err) => {
+        console.warn(
+          "[ai-commentary] async upgrade failed:",
+          err instanceof Error ? err.message : err,
+        );
+      });
+
+      if (inningsEnded) {
+        const teamName =
+          ball.innings === 1 ? "Mumbai Mavericks" : "Bengaluru Strikers";
+        void generateAndPersistInningsSummary({
+          matchId,
+          cycle: ball.cycle,
+          innings: ball.innings,
+          teamName,
+          maxOvers: 5,
+          target: null,
+          inningsBalls: previousInningsBalls,
+          store: summaryStore,
+          gemini,
+          publishEvent,
+        }).catch((err) => {
+          console.warn(
+            "[ai-summary] async generation failed:",
+            err instanceof Error ? err.message : err,
+          );
+        });
+      }
+    },
+  });
 
   const matchesRouter = createMatchesRouter({
     db,
@@ -193,12 +251,20 @@ async function startServer(): Promise<void> {
     publishEvent,
   });
 
+  const aiRouter = createAiRouter({
+    askDataProvider,
+    summaryStore,
+    gemini,
+    intentCache: createRedisAskIntentCache(redis.redisPub),
+  });
+
   const { server, wsServer } = createHttpAndWsServer({
     instanceId: env.INSTANCE_ID,
     authRouter,
     matchesRouter,
     predictionsRouter,
     chatRouter,
+    aiRouter,
     hub,
   });
 
