@@ -21,12 +21,14 @@ import {
   createSimulatorService,
 } from "./modules/engine/simulator.js";
 import { createMatchesRouter } from "./modules/matches/routes.js";
+import { createPgBallHistoryStore, WsHub } from "./ws/hub.js";
 import { attachWebSocketServer, type AttachedWsServer } from "./ws/index.js";
 
 export interface AppMountOptions {
   instanceId?: string;
   authRouter?: Router;
   matchesRouter?: Router;
+  hub?: WsHub;
 }
 
 export function createApp(
@@ -69,19 +71,50 @@ export function createHttpAndWsServer(
     typeof instanceIdOrOptions === "string"
       ? instanceIdOrOptions
       : instanceIdOrOptions.instanceId ?? env.INSTANCE_ID;
+  const hub =
+    typeof instanceIdOrOptions === "string" ? undefined : instanceIdOrOptions.hub;
   const app = createApp(instanceIdOrOptions);
   const server = createServer(app);
-  const wsServer = attachWebSocketServer(server, instanceId);
+  const wsServer = attachWebSocketServer(server, instanceId, hub);
   return { app, server, wsServer };
 }
 
-function startServer(): void {
+async function startServer(): Promise<void> {
   const redis = createRedisClients(env.REDIS_URL);
   const advisoryLock = createAdvisoryLock(env.DATABASE_URL);
-
-  void redis.redisPub.connect().catch((err) => {
-    console.warn("[redis] redisPub initial connect failed:", err.message);
+  const hub = new WsHub({
+    instanceId: env.INSTANCE_ID,
+    historyStore: createPgBallHistoryStore(db),
   });
+
+  // Warm the 1,000-ball ring from PostgreSQL before accepting WebSocket upgrades.
+  try {
+    await hub.warmUp();
+  } catch (err) {
+    console.warn(
+      "[ws-hub] initial ring warm-up failed:",
+      err instanceof Error ? err.message : err,
+    );
+  }
+
+  try {
+    await redis.redisPub.connect();
+  } catch (err) {
+    console.warn(
+      "[redis] redisPub initial connect failed:",
+      err instanceof Error ? err.message : err,
+    );
+  }
+
+  try {
+    await redis.redisSub.connect();
+    await hub.attachRedisSubscriber(redis.redisSub);
+  } catch (err) {
+    console.warn(
+      "[redis] redisSub initial connect/psubscribe failed:",
+      err instanceof Error ? err.message : err,
+    );
+  }
 
   const userStore = createPgUserStore(db);
   const { requireAuth, requireAdmin } = createAuthMiddleware(env.JWT_SECRET);
@@ -98,6 +131,9 @@ function startServer(): void {
           `match:${matchId}:events`,
           JSON.stringify(event),
         );
+      } else {
+        // Local fallback keeps single-node dev working if Redis is temporarily down.
+        await hub.handlePubSubEvent(matchId, event);
       }
     },
   );
@@ -113,6 +149,7 @@ function startServer(): void {
     instanceId: env.INSTANCE_ID,
     authRouter,
     matchesRouter,
+    hub,
   });
 
   const simulatorLoop = createDemoSimulatorLoop({
@@ -121,6 +158,8 @@ function startServer(): void {
     matchId: "demo",
     tickMs: env.SIMULATOR_TICK_MS,
   });
+
+  hub.startReconciliation();
 
   server.listen(env.PORT, "0.0.0.0", () => {
     console.log(
@@ -158,5 +197,5 @@ const isDirectExecution =
   import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isDirectExecution) {
-  startServer();
+  void startServer();
 }
