@@ -44,6 +44,12 @@ import {
   createAiRouter,
   createPgAskDataProvider,
 } from "./modules/ai/routes.js";
+import { createPushRouter } from "./modules/push/routes.js";
+import {
+  broadcastWicketPush,
+  createPgPushSubscriptionStore,
+  createWebPushSender,
+} from "./modules/push/service.js";
 import { createPgBallHistoryStore, WsHub } from "./ws/hub.js";
 import { attachWebSocketServer, type AttachedWsServer } from "./ws/index.js";
 
@@ -185,11 +191,18 @@ async function startServer(): Promise<void> {
   const commentaryStore = createPgCommentaryStore(db);
   const summaryStore = createPgInningsSummaryStore(db);
   const askDataProvider = createPgAskDataProvider(db);
+  const pushStore = createPgPushSubscriptionStore(db);
+  const pushSender = createWebPushSender({
+    publicKey: env.VAPID_PUBLIC_KEY,
+    privateKey: env.VAPID_PRIVATE_KEY,
+    subject: env.VAPID_SUBJECT,
+  });
 
   const { bowlNextDelivery } = createSimulatorService(db, publishEvent, {
     onBallBroadcast: ({
       matchId,
       ball,
+      scorecard,
       inningsEnded,
       previousInningsBalls,
     }) => {
@@ -204,6 +217,20 @@ async function startServer(): Promise<void> {
           err instanceof Error ? err.message : err,
         );
       });
+
+      if (ball.isWicket && advisoryLock.isLeader() && pushSender.enabled) {
+        void broadcastWicketPush({
+          ball,
+          scoreLabel: `${scorecard.totalRuns}/${scorecard.wickets} (${scorecard.overs})`,
+          sender: pushSender,
+          store: pushStore,
+        }).catch((err) => {
+          console.warn(
+            "[web-push] wicket broadcast failed:",
+            err instanceof Error ? err.message : err,
+          );
+        });
+      }
 
       if (inningsEnded) {
         const teamName =
@@ -258,6 +285,12 @@ async function startServer(): Promise<void> {
     intentCache: createRedisAskIntentCache(redis.redisPub),
   });
 
+  const pushRouter = createPushRouter({
+    store: pushStore,
+    sender: pushSender,
+    requireAuth,
+  });
+
   const { server, wsServer } = createHttpAndWsServer({
     instanceId: env.INSTANCE_ID,
     authRouter,
@@ -265,6 +298,7 @@ async function startServer(): Promise<void> {
     predictionsRouter,
     chatRouter,
     aiRouter,
+    pushRouter,
     hub,
   });
 

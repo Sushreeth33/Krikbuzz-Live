@@ -1,0 +1,105 @@
+import { Router, type NextFunction, type RequestHandler, type Response } from "express";
+import { z } from "zod";
+import type { AuthenticatedRequest } from "../auth/routes.js";
+import {
+  sendTestPushNotification,
+  type PushSender,
+  type PushSubscriptionStore,
+} from "./service.js";
+
+const subscribeBodySchema = z.object({
+  matchId: z.string().trim().min(1).max(64).default("demo"),
+  subscription: z.object({
+    endpoint: z.string().url().max(2048),
+    keys: z.object({
+      p256dh: z.string().min(1).max(512),
+      auth: z.string().min(1).max(256),
+    }),
+  }),
+});
+
+const unsubscribeBodySchema = z.object({
+  endpoint: z.string().url().max(2048),
+});
+
+export function createPushRouter(deps: {
+  store: PushSubscriptionStore;
+  sender: PushSender;
+  requireAuth: RequestHandler;
+}): Router {
+  const router = Router();
+  const { store, sender, requireAuth } = deps;
+
+  router.get("/vapid-public-key", (_req, res: Response) => {
+    res.status(200).json({
+      enabled: sender.enabled,
+      publicKey: sender.publicKey,
+    });
+  });
+
+  router.post(
+    "/subscribe",
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const parsed = subscribeBodySchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({
+            error: "Invalid push subscription payload",
+            details: parsed.error.flatten().fieldErrors,
+          });
+          return;
+        }
+
+        const saved = await store.upsert({
+          userId: req.user!.id,
+          matchId: parsed.data.matchId,
+          endpoint: parsed.data.subscription.endpoint,
+          p256dh: parsed.data.subscription.keys.p256dh,
+          auth: parsed.data.subscription.keys.auth,
+        });
+
+        // Instant test push on subscribe (gracefully no-ops if VAPID unset).
+        const testPushSent = await sendTestPushNotification(
+          sender,
+          store,
+          saved,
+        );
+
+        res.status(201).json({
+          subscribed: true,
+          testPushSent,
+          pushEnabled: sender.enabled,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.delete(
+    "/subscribe",
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const parsed = unsubscribeBodySchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({
+            error: "Invalid unsubscribe payload",
+          });
+          return;
+        }
+
+        const removed = await store.deleteByEndpoint(
+          parsed.data.endpoint,
+          req.user!.id,
+        );
+        res.status(200).json({ unsubscribed: removed });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  return router;
+}

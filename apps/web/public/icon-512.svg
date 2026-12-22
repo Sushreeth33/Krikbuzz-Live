@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#020617"/>
+  <rect x="32" y="32" width="448" height="448" rx="80" fill="#0f172a" stroke="#10b981" stroke-width="14"/>
+  <circle cx="256" cy="240" r="126" fill="#e11d48"/>
+  <path d="M180 148c44 38 54 146 0 184M332 148c-44 38-54 146 0 184" fill="none" stroke="#fef2f2" stroke-width="12" stroke-dasharray="16 14" stroke-linecap="round"/>
+  <text x="256" y="438" font-family="system-ui,sans-serif" font-size="56" font-weight="800" fill="#10b981" text-anchor="middle">KRIKBUZZ</text>
+</svg>
