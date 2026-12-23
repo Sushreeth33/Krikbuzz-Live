@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { and, eq } from "drizzle-orm";
 import type { BallRecord } from "@krikbuzz/shared";
 import type { AppDatabase } from "../../db/index.js";
