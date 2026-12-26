@@ -1,4 +1,4 @@
-import type { ExtraType } from "@krikbuzz/shared";
+import type { ExtraType, MatchSquads, SquadPlayer } from "@krikbuzz/shared";
 
 export interface ScriptedDelivery {
   runsBat: number;
@@ -116,6 +116,83 @@ export function getBattingSquad(innings: 1 | 2): readonly string[] {
 
 export function getBowlingSquad(innings: 1 | 2): readonly string[] {
   return innings === 1 ? TEAM_B_BOWLERS : TEAM_A_BOWLERS;
+}
+
+const TEAM_A_SQUAD: readonly SquadPlayer[] = [
+  { name: "Rohit Verma", role: "Batter", isCaptain: true },
+  { name: "Ishaan Nair", role: "Batter", isKeeper: true },
+  { name: "Virat Menon", role: "Batter" },
+  { name: "Surya Iyer", role: "Batter" },
+  { name: "Hardik Rao", role: "All-Rounder" },
+  { name: "Rishabh Jain", role: "Batter" },
+  { name: "Ravindra Gill", role: "All-Rounder" },
+  { name: "Axar Kulkarni", role: "All-Rounder" },
+  { name: "Shardul Joshi", role: "All-Rounder" },
+  { name: "Jasprit Desai", role: "Bowler" },
+  { name: "Arshdeep Sethi", role: "Bowler" },
+];
+
+const TEAM_B_SQUAD: readonly SquadPlayer[] = [
+  { name: "Shubman Kapoor", role: "Batter", isCaptain: true },
+  { name: "KL Sharma", role: "Batter", isKeeper: true },
+  { name: "Shreyas Patil", role: "Batter" },
+  { name: "Rinku Bose", role: "Batter" },
+  { name: "Sanju Reddy", role: "Batter" },
+  { name: "Krunal Bhat", role: "All-Rounder" },
+  { name: "Deepak Chahal", role: "All-Rounder" },
+  { name: "Bhuvneshwar Das", role: "Bowler" },
+  { name: "Mohammed Siraj", role: "Bowler" },
+  { name: "Yuzvendra Rawat", role: "Bowler" },
+  { name: "Umran Malik", role: "Bowler" },
+];
+
+const VENUES: readonly { venue: string; pitchNote: string }[] = [
+  {
+    venue: "Wankhede Stadium, Mumbai",
+    pitchNote: "True bounce and fast outfield; favors strokeplay under lights.",
+  },
+  {
+    venue: "M. Chinnaswamy Stadium, Bengaluru",
+    pitchNote: "Short boundaries with even pace; expect high-scoring overs.",
+  },
+  {
+    venue: "M. A. Chidambaram Stadium, Chennai",
+    pitchNote: "Slightly two-paced track; spinners get grip through the middle.",
+  },
+  {
+    venue: "Rajiv Gandhi Intl Stadium, Hyderabad",
+    pitchNote: "Good batting surface early; subtle seam movement with the new ball.",
+  },
+];
+
+/**
+ * Deterministic match metadata for the Match Info tab (additive to GET /api/matches/:id).
+ */
+export function getMatchMetadata(
+  matchId: string,
+  teamA: string,
+  teamB: string,
+  cycle: number,
+): {
+  toss: string;
+  venue: string;
+  pitchNote: string;
+  squads: MatchSquads;
+} {
+  const isSandbox = matchId === "sandbox";
+  const venueEntry = isSandbox
+    ? VENUES[2]!
+    : VENUES[(Math.max(1, cycle) - 1) % VENUES.length]!;
+
+  return {
+    toss: `${teamA} won the toss and elected to bat first`,
+    venue: venueEntry.venue,
+    pitchNote: venueEntry.pitchNote,
+    squads: {
+      teamA: TEAM_A_SQUAD.map((p) => ({ ...p })),
+      teamB: TEAM_B_SQUAD.map((p) => ({ ...p })),
+    },
+  };
 }
 
 export function buildTemplateCommentary(params: {

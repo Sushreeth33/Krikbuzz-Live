@@ -39,7 +39,9 @@ export function ChatTab(props: {
       if (err instanceof ApiError) {
         if (err.status === 429) {
           setCooldown(err.retryAfterSeconds ?? 5);
-          setError(`Slow down — wait ${err.retryAfterSeconds ?? 5}s (5 msgs / 10s limit).`);
+          setError(
+            `Slow down — wait ${err.retryAfterSeconds ?? 5}s (5 msgs / 10s limit).`,
+          );
         } else if (err.status === 422) {
           setError(err.message || "Blocked by community moderation.");
         } else {
@@ -54,20 +56,19 @@ export function ChatTab(props: {
   };
 
   return (
-    <section
-      aria-label="Live fan chat"
-      className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/70"
-    >
-      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+    <section aria-label="Live fan chat" className="kb-card flex flex-col overflow-hidden">
+      <div className="flex items-center justify-between border-b border-[#E5E7EB] bg-[#F8FAFC] px-4 py-2.5">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
           Moderated Fan Chat
         </h2>
-        <span className="text-[10px] text-slate-500">5 msgs / 10s limit</span>
+        <span className="text-[10px] font-medium text-[#64748B]">
+          5 msgs / 10s limit
+        </span>
       </div>
 
-      <div className="max-h-96 space-y-2.5 overflow-y-auto p-4">
+      <div className="max-h-96 space-y-2.5 overflow-y-auto bg-[#F8FAFC]/50 p-4">
         {messages.length === 0 ? (
-          <p className="py-6 text-center text-xs text-slate-500">
+          <p className="py-6 text-center text-xs text-[#64748B]">
             No messages yet. Start the banter!
           </p>
         ) : (
@@ -78,15 +79,15 @@ export function ChatTab(props: {
                 key={msg.id}
                 className={`rounded-xl px-3 py-2 text-sm ${
                   isMine
-                    ? "ml-6 border border-emerald-500/30 bg-emerald-500/10"
-                    : "mr-6 border border-slate-800 bg-slate-950/80"
+                    ? "ml-6 border border-[#1D4ED8]/30 bg-[#EFF6FF]"
+                    : "mr-6 border border-[#E5E7EB] bg-white"
                 }`}
               >
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs font-semibold text-emerald-300">
+                  <span className="text-xs font-bold text-[#1D4ED8]">
                     {msg.userName}
                   </span>
-                  <span className="text-[10px] tabular-nums text-slate-500">
+                  <span className="text-[10px] tabular-nums text-[#64748B]">
                     {new Date(msg.createdAt).toLocaleTimeString([], {
                       hour: "2-digit",
                       minute: "2-digit",
@@ -94,7 +95,7 @@ export function ChatTab(props: {
                   </span>
                 </div>
                 {/* Strictly plain text — never dangerouslySetInnerHTML */}
-                <p className="mt-0.5 break-words text-slate-100">{msg.text}</p>
+                <p className="mt-0.5 break-words text-[#0F172A]">{msg.text}</p>
               </div>
             );
           })
@@ -103,12 +104,12 @@ export function ChatTab(props: {
 
       <form
         onSubmit={(e) => void handleSubmit(e)}
-        className="space-y-2 border-t border-slate-800 p-3"
+        className="space-y-2 border-t border-[#E5E7EB] bg-white p-3"
       >
         {error && (
           <p
             role="alert"
-            className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-200"
+            className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-[#DC2626]"
           >
             {error}
           </p>
@@ -131,14 +132,22 @@ export function ChatTab(props: {
                   ? "Cheer your team..."
                   : "Sign in to chat..."
             }
-            className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 disabled:opacity-50"
+            className="min-w-0 flex-1 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 disabled:opacity-50"
           />
           <button
             type="submit"
-            disabled={sending || !isOnline || cooldown > 0 || (Boolean(user) && !text.trim())}
-            className="shrink-0 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={
+              sending || !isOnline || cooldown > 0 || (Boolean(user) && !text.trim())
+            }
+            className="shrink-0 rounded-xl bg-[#1D4ED8] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {cooldown > 0 ? `${cooldown}s` : sending ? "..." : user ? "Send" : "Sign in"}
+            {cooldown > 0
+              ? `${cooldown}s`
+              : sending
+                ? "..."
+                : user
+                  ? "Send"
+                  : "Sign in"}
           </button>
         </div>
       </form>

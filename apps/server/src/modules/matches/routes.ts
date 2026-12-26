@@ -5,11 +5,13 @@ import {
   simulateBallOverrideSchema,
   type BallRecord,
   type ExtraType,
+  type FirstInningsScore,
   type MatchRecord,
   type SimulateBallOverride,
 } from "@krikbuzz/shared";
 import type { AppDatabase } from "../../db/index.js";
 import { balls, inningsSummaries, matches } from "../../db/schema.js";
+import { getMatchMetadata } from "../engine/scripts.js";
 import {
   MatchNotFoundError,
   mapBallRow,
@@ -124,7 +126,7 @@ export function createMatchesRouter(deps: MatchesRouterDeps): Router {
         return;
       }
 
-      const [inningsBalls, summaryRows] = await Promise.all([
+      const [inningsBalls, summaryRows, firstInningsBallRows] = await Promise.all([
         db
           .select()
           .from(balls)
@@ -146,6 +148,19 @@ export function createMatchesRouter(deps: MatchesRouterDeps): Router {
             ),
           )
           .orderBy(desc(inningsSummaries.innings)),
+        row.currentInnings === 2
+          ? db
+              .select()
+              .from(balls)
+              .where(
+                and(
+                  eq(balls.matchId, row.id),
+                  eq(balls.cycle, row.cycle),
+                  eq(balls.innings, 1),
+                ),
+              )
+              .orderBy(asc(balls.seq))
+          : Promise.resolve([]),
       ]);
 
       const mappedBalls: BallRecord[] = inningsBalls.map(mapBallRow);
@@ -154,11 +169,27 @@ export function createMatchesRouter(deps: MatchesRouterDeps): Router {
         target: row.target,
       });
 
+      let firstInningsScore: FirstInningsScore | null = null;
+      if (row.currentInnings === 2 && firstInningsBallRows.length > 0) {
+        const firstSc = computeScorecard(firstInningsBallRows.map(mapBallRow), {
+          maxOvers: row.maxOvers,
+          target: null,
+        });
+        firstInningsScore = {
+          totalRuns: firstSc.totalRuns,
+          wickets: firstSc.wickets,
+          overs: firstSc.overs,
+        };
+      }
+
+      const meta = getMatchMetadata(row.id, row.teamA, row.teamB, row.cycle);
+
       res.status(200).json({
         match: mapMatchRow(row),
         cycle: row.cycle,
         lastSeq: row.latestSeq,
         scorecard,
+        firstInningsScore,
         recentBalls: mappedBalls.slice(-18),
         openWindow: {
           cycle: row.openCycle,
@@ -167,6 +198,10 @@ export function createMatchesRouter(deps: MatchesRouterDeps): Router {
         },
         latestInningsSummary: summaryRows[0] ?? null,
         inningsSummaries: summaryRows,
+        toss: meta.toss,
+        venue: meta.venue,
+        pitchNote: meta.pitchNote,
+        squads: meta.squads,
       });
     } catch (err) {
       next(err);

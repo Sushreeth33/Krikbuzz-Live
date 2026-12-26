@@ -47,13 +47,17 @@ export function AdminControls(props: {
   return (
     <section
       aria-label="Admin simulator controls"
-      className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3.5"
+      className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5"
     >
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-amber-300">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-amber-800">
           Admin Simulator Controls ({matchId})
         </h2>
-        {status && <span className="text-[11px] text-amber-200">{status}</span>}
+        {status && (
+          <span className="text-[11px] font-medium text-amber-800">
+            {status}
+          </span>
+        )}
       </div>
       <div className="flex flex-wrap gap-1.5">
         {PRESETS.map((p) => (
@@ -62,7 +66,7 @@ export function AdminControls(props: {
             type="button"
             disabled={busy || !isOnline}
             onClick={() => void run(p.label, p.override)}
-            className="rounded-lg border border-amber-500/40 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:opacity-50"
+            className="rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:opacity-50"
           >
             {p.label}
           </button>

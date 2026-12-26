@@ -121,3 +121,25 @@ export const chatMessageRecordSchema = z.object({
   createdAt: z.string(),
 });
 export type ChatMessageRecord = z.infer<typeof chatMessageRecordSchema>;
+
+export const playerRoleSchema = z.enum(["Batter", "Bowler", "All-Rounder"]);
+export type PlayerRole = z.infer<typeof playerRoleSchema>;
+
+export const squadPlayerSchema = z.object({
+  name: z.string(),
+  role: playerRoleSchema,
+  isCaptain: z.boolean().optional(),
+  isKeeper: z.boolean().optional(),
+});
+export type SquadPlayer = z.infer<typeof squadPlayerSchema>;
+
+export interface MatchSquads {
+  teamA: SquadPlayer[];
+  teamB: SquadPlayer[];
+}
+
+export interface FirstInningsScore {
+  totalRuns: number;
+  wickets: number;
+  overs: string;
+}

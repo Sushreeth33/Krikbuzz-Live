@@ -21,7 +21,9 @@ import {
 } from "./api";
 import { useMatchSocket } from "./hooks/useMatchSocket";
 import { ScoreboardHeader } from "./components/ScoreboardHeader";
+import { MatchInfoTab } from "./components/MatchInfoTab";
 import { FeedTab } from "./components/FeedTab";
+import { ScorecardPlaceholder } from "./components/ScorecardPlaceholder";
 import { PredictTab } from "./components/PredictTab";
 import { ChatTab } from "./components/ChatTab";
 import { AskTab } from "./components/AskTab";
@@ -51,9 +53,18 @@ function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
   return buffer;
 }
 
+const TABS: readonly { id: ActiveTab; label: string }[] = [
+  { id: "info", label: "Match Info" },
+  { id: "live", label: "Live" },
+  { id: "scorecard", label: "Scorecard" },
+  { id: "stats", label: "Stats" },
+  { id: "predict", label: "Predictions" },
+  { id: "chat", label: "Chat" },
+];
+
 export default function App() {
   const [matchId, setMatchId] = useState<string>("demo");
-  const [activeTab, setActiveTab] = useState<ActiveTab>("feed");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("live");
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== "undefined" ? navigator.onLine : true,
   );
@@ -220,16 +231,31 @@ export default function App() {
       onBall: (seq, ball, incomingScorecard) => {
         setBalls((prev) => {
           if (prev.some((b) => b.seq === seq)) return prev;
-          const next = [...prev, ball].slice(-40);
-          return next;
+          return [...prev, ball].slice(-40);
         });
 
         setSnapshot((prev) => {
           if (!prev) return prev;
-          const inningsBalls =
-            ball.cycle === prev.cycle && ball.innings === prev.match.currentInnings
-              ? [...prev.recentBalls.filter((b) => b.seq !== seq), ball]
-              : [ball];
+          const sameInnings =
+            ball.cycle === prev.cycle &&
+            ball.innings === prev.match.currentInnings;
+
+          const inningsBalls = sameInnings
+            ? [...prev.recentBalls.filter((b) => b.seq !== seq), ball]
+            : [ball];
+
+          const nextFirstInningsScore =
+            ball.innings === 2 &&
+            ball.cycle === prev.cycle &&
+            prev.match.currentInnings === 1
+              ? {
+                  totalRuns: prev.scorecard.totalRuns,
+                  wickets: prev.scorecard.wickets,
+                  overs: prev.scorecard.overs,
+                }
+              : ball.innings === 1 && ball.cycle !== prev.cycle
+                ? null
+                : prev.firstInningsScore ?? null;
 
           const nextScorecard =
             incomingScorecard ??
@@ -240,8 +266,10 @@ export default function App() {
 
           return {
             ...prev,
+            cycle: ball.cycle,
             lastSeq: Math.max(prev.lastSeq, seq),
             scorecard: nextScorecard,
+            firstInningsScore: nextFirstInningsScore,
             recentBalls: inningsBalls.slice(-18),
             match: {
               ...prev.match,
@@ -250,6 +278,7 @@ export default function App() {
               currentOver: ball.overNumber,
               currentLegalBall: ball.ballInOver,
               latestSeq: Math.max(prev.match.latestSeq, seq),
+              target: nextScorecard.target,
             },
           };
         });
@@ -383,15 +412,8 @@ export default function App() {
 
   const activeInstanceId = wsInstanceId ?? httpInstanceId ?? "pending";
 
-  const tabs: readonly { id: ActiveTab; label: string }[] = [
-    { id: "feed", label: "Feed" },
-    { id: "predict", label: "Predict" },
-    { id: "chat", label: "Chat" },
-    { id: "ask", label: "Ask" },
-  ];
-
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen bg-[#F3F4F6] text-[#0F172A]">
       <ScoreboardHeader
         matchId={matchId}
         onSelectMatch={(id) => {
@@ -401,6 +423,7 @@ export default function App() {
         }}
         snapshot={snapshot}
         socketStatus={socketStatus}
+        instanceId={activeInstanceId}
         isOnline={isOnline}
         offlineSavedAt={offlineSavedAt}
         user={auth?.user ?? null}
@@ -413,10 +436,40 @@ export default function App() {
         liveAnnouncement={liveAnnouncement}
       />
 
+      {/* Sticky 6-Tab Navigation Bar */}
+      <nav
+        aria-label="Match sections"
+        className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/95 shadow-xs backdrop-blur-sm"
+      >
+        <div className="kb-no-scrollbar mx-auto flex max-w-3xl overflow-x-auto px-2 sm:px-4">
+          {TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                aria-current={active ? "page" : undefined}
+                className={`relative shrink-0 whitespace-nowrap px-3.5 py-3 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#1D4ED8] sm:px-4 sm:text-[13px] ${
+                  active
+                    ? "text-[#1D4ED8]"
+                    : "text-[#64748B] hover:text-[#0F172A]"
+                }`}
+              >
+                {tab.label}
+                {active && (
+                  <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[#1D4ED8]" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
       {swUpdateWaiting && (
         <div
           role="status"
-          className="mx-auto mt-3 flex max-w-2xl items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2 text-xs text-emerald-100"
+          className="mx-auto mt-3 flex max-w-3xl items-center justify-between gap-2 rounded-xl border border-[#1D4ED8]/30 bg-[#EFF6FF] px-4 py-2 text-xs font-medium text-[#1E40AF]"
         >
           <span>A new version of Krikbuzz Live is ready.</span>
           <button
@@ -425,36 +478,14 @@ export default function App() {
               swUpdateWaiting.postMessage({ type: "SKIP_WAITING" });
               window.location.reload();
             }}
-            className="rounded-lg bg-emerald-500 px-2.5 py-1 font-bold text-slate-950"
+            className="rounded-lg bg-[#1D4ED8] px-2.5 py-1 font-bold text-white hover:bg-[#1E40AF]"
           >
             Refresh
           </button>
         </div>
       )}
 
-      <main className="mx-auto max-w-2xl space-y-4 px-4 py-4">
-        {/* Primary Navigation Tabs */}
-        <nav
-          aria-label="Match sections"
-          className="grid grid-cols-4 gap-1 rounded-2xl border border-slate-800 bg-slate-900/80 p-1"
-        >
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              aria-current={activeTab === tab.id ? "page" : undefined}
-              className={`rounded-xl py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
-                activeTab === tab.id
-                  ? "bg-emerald-500 text-slate-950 shadow-sm"
-                  : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
-
+      <main className="mx-auto max-w-3xl space-y-4 px-4 py-4">
         {/* Admin Simulator Controls (visible strictly to admin role) */}
         {auth?.user.role === "admin" && (
           <AdminControls
@@ -464,7 +495,11 @@ export default function App() {
           />
         )}
 
-        {activeTab === "feed" && (
+        {activeTab === "info" && (
+          <MatchInfoTab snapshot={snapshot} loading={loading} />
+        )}
+
+        {activeTab === "live" && (
           <FeedTab
             scorecard={snapshot?.scorecard ?? null}
             balls={balls}
@@ -472,6 +507,15 @@ export default function App() {
             loading={loading}
             error={error}
             onRetry={() => void loadSnapshot()}
+          />
+        )}
+
+        {activeTab === "scorecard" && <ScorecardPlaceholder />}
+
+        {activeTab === "stats" && (
+          <AskTab
+            isOnline={isOnline}
+            onAsk={(q) => askMatchApi(matchId, q)}
           />
         )}
 
@@ -500,16 +544,9 @@ export default function App() {
           />
         )}
 
-        {activeTab === "ask" && (
-          <AskTab
-            isOnline={isOnline}
-            onAsk={(q) => askMatchApi(matchId, q)}
-          />
-        )}
-
-        <footer className="pb-6 pt-2 text-center text-xs text-slate-500">
+        <footer className="pb-6 pt-2 text-center text-xs text-[#64748B]">
           Connected via:{" "}
-          <span className="font-mono font-semibold text-slate-300">
+          <span className="font-mono font-semibold text-[#0F172A]">
             {activeInstanceId}
           </span>
         </footer>

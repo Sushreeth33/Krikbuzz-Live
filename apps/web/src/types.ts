@@ -2,10 +2,13 @@ import type {
   AuthUser,
   BallRecord,
   ChatMessageRecord,
+  FirstInningsScore,
   MatchRecord,
+  MatchSquads,
   PredictionBucket,
   PredictionWindow,
   Scorecard,
+  SquadPlayer,
 } from "@krikbuzz/shared";
 
 export interface InningsSummaryDto {
@@ -23,10 +26,15 @@ export interface MatchSnapshot {
   cycle: number;
   lastSeq: number;
   scorecard: Scorecard;
+  firstInningsScore?: FirstInningsScore | null;
   recentBalls: BallRecord[];
   openWindow: PredictionWindow;
   latestInningsSummary: InningsSummaryDto | null;
   inningsSummaries: InningsSummaryDto[];
+  toss?: string;
+  venue?: string;
+  pitchNote?: string;
+  squads?: MatchSquads;
 }
 
 export interface PredictionDto {
@@ -68,16 +76,30 @@ export interface CachedSnapshot {
   instanceId: string | null;
 }
 
-export type ActiveTab = "feed" | "predict" | "chat" | "ask";
+export type ActiveTab =
+  | "info"
+  | "live"
+  | "scorecard"
+  | "stats"
+  | "predict"
+  | "chat";
 
-export type SocketStatus = "connecting" | "connected" | "reconnecting" | "offline" | "error";
+export type SocketStatus =
+  | "connecting"
+  | "connected"
+  | "reconnecting"
+  | "offline"
+  | "error";
 
 export type {
   AuthUser,
   BallRecord,
   ChatMessageRecord,
+  FirstInningsScore,
   MatchRecord,
+  MatchSquads,
   PredictionBucket,
   PredictionWindow,
   Scorecard,
+  SquadPlayer,
 };

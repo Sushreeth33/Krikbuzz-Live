@@ -17,8 +17,8 @@ export default defineConfig({
         name: "Krikbuzz Live",
         short_name: "Krikbuzz",
         description: "Real-time T20 cricket center with zero-gap live streaming, predictions, moderated fan chat, and zero-hallucination AI.",
-        theme_color: "#020617",
-        background_color: "#020617",
+        theme_color: "#0F294A",
+        background_color: "#F3F4F6",
         display: "standalone",
         start_url: "/",
         icons: [

@@ -96,7 +96,6 @@ export function AskTab(props: {
     rec.maxAlternatives = 1;
     rec.onresult = (event) => {
       const transcript = event.results[0]?.[0]?.transcript ?? "";
-      // Populate editable box for user review before submit.
       if (transcript) {
         setQuestion(transcript);
       }
@@ -114,13 +113,10 @@ export function AskTab(props: {
   };
 
   return (
-    <section
-      aria-label="Ask the Match AI"
-      className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4"
-    >
+    <section aria-label="Stats and Ask the Match" className="kb-card space-y-4 p-4">
       <div>
-        <h2 className="text-sm font-bold text-white">Ask the Match</h2>
-        <p className="text-xs text-slate-400">
+        <h2 className="text-sm font-bold text-[#0F172A]">Ask the Match</h2>
+        <p className="text-xs text-[#64748B]">
           Zero-hallucination Q&amp;A: every stat is computed live from the
           scorecard (18 supported intents).
         </p>
@@ -134,7 +130,7 @@ export function AskTab(props: {
             type="button"
             disabled={busy || !isOnline}
             onClick={() => void submitQuestion(chip)}
-            className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-400 disabled:opacity-50"
+            className="rounded-full border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-1 text-[11px] font-semibold text-[#0F172A] transition hover:border-[#1D4ED8] hover:bg-[#EFF6FF] hover:text-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:opacity-50"
           >
             {chip}
           </button>
@@ -158,7 +154,7 @@ export function AskTab(props: {
                 ? "Offline — reconnect to ask live stats"
                 : "Ask about runs, wickets, overs, extras..."
             }
-            className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 disabled:opacity-50"
+            className="min-w-0 flex-1 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 disabled:opacity-50"
           />
 
           {/* Bonus 3: Voice Ask (en-IN) — hidden automatically when unsupported */}
@@ -169,10 +165,10 @@ export function AskTab(props: {
               disabled={!isOnline}
               aria-label={listening ? "Stop voice input" : "Voice Ask (en-IN)"}
               title={listening ? "Stop listening" : "Speak question (en-IN)"}
-              className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
+              className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] ${
                 listening
-                  ? "border-rose-500 bg-rose-500/20 text-rose-200"
-                  : "border-slate-700 bg-slate-950 text-slate-200 hover:border-emerald-500/60"
+                  ? "border-[#DC2626] bg-red-50 text-[#DC2626]"
+                  : "border-[#E5E7EB] bg-[#F8FAFC] text-[#0F172A] hover:border-[#1D4ED8]"
               }`}
             >
               {listening ? "Stop" : "Mic"}
@@ -182,7 +178,7 @@ export function AskTab(props: {
           <button
             type="submit"
             disabled={busy || !isOnline || !question.trim()}
-            className="shrink-0 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:opacity-50"
+            className="shrink-0 rounded-xl bg-[#1D4ED8] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:opacity-50"
           >
             {busy ? "..." : "Ask"}
           </button>
@@ -191,7 +187,7 @@ export function AskTab(props: {
         {error && (
           <p
             role="alert"
-            className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-200"
+            className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-[#DC2626]"
           >
             {error}
           </p>
@@ -199,7 +195,7 @@ export function AskTab(props: {
       </form>
 
       {history.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-xs text-slate-500">
+        <p className="rounded-xl border border-dashed border-[#E5E7EB] bg-[#F8FAFC] p-4 text-center text-xs text-[#64748B]">
           Tap a quick question above or type your own (out-of-scope questions are
           safely refused).
         </p>
@@ -208,19 +204,17 @@ export function AskTab(props: {
           {history.map((item) => (
             <article
               key={item.id}
-              className="rounded-xl border border-slate-800 bg-slate-950/80 p-3"
+              className="rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-3"
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-emerald-300">
+                <p className="text-xs font-bold text-[#1D4ED8]">
                   {item.question}
                 </p>
-                <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-400">
+                <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#64748B] ring-1 ring-[#E5E7EB]">
                   {item.result.intent}
                 </span>
               </div>
-              <p className="mt-1 text-sm text-slate-100">
-                {item.result.answer}
-              </p>
+              <p className="mt-1 text-sm text-[#0F172A]">{item.result.answer}</p>
             </article>
           ))}
         </div>

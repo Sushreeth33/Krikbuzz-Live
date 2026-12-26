@@ -95,35 +95,41 @@ export function PredictTab(props: {
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+      <section className="kb-card p-4">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="text-sm font-bold text-white">Predict Next Over</h2>
-            <p className="text-xs text-slate-400">
-              Exact = <strong className="text-emerald-300">10 pts</strong> ·
-              Adjacent = <strong className="text-amber-300">3 pts</strong> ·
+            <h2 className="text-sm font-bold text-[#0F172A]">
+              Predict Next Over
+            </h2>
+            <p className="text-xs text-[#64748B]">
+              Exact = <strong className="text-[#1D4ED8]">10 pts</strong> ·
+              Adjacent = <strong className="text-amber-700">3 pts</strong> ·
               Opposite = 0 pts
             </p>
           </div>
           {openWindow && (
-            <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+            <span className="shrink-0 rounded-full border border-[#1D4ED8]/30 bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-bold text-[#1D4ED8] tabular-nums">
               C{openWindow.cycle} · Inn {openWindow.innings}
             </span>
           )}
         </div>
 
         {openWindow && selectableOvers.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Choose over">
+          <div
+            className="mt-3 flex flex-wrap gap-1.5"
+            role="group"
+            aria-label="Choose over"
+          >
             {selectableOvers.map((ov) => (
               <button
                 key={ov}
                 type="button"
                 onClick={() => setSelectedOver(ov)}
                 aria-pressed={activeOver === ov}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold tabular-nums transition focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] ${
                   activeOver === ov
-                    ? "bg-emerald-500 text-slate-950"
-                    : "border border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600"
+                    ? "bg-[#1D4ED8] text-white"
+                    : "border border-[#E5E7EB] bg-[#F3F4F6] text-[#0F172A] hover:border-[#1D4ED8]/50"
                 }`}
               >
                 Over {ov}
@@ -139,20 +145,24 @@ export function PredictTab(props: {
               type="button"
               disabled={submitting || !isOnline || !openWindow}
               onClick={() => void handlePick(b.value)}
-              className="flex flex-col items-center rounded-xl border border-slate-700 bg-slate-950 px-2 py-3 transition hover:border-emerald-500/60 hover:bg-emerald-500/10 focus:outline-none focus:ring-2 focus:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex flex-col items-center rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-2 py-3 transition hover:border-[#1D4ED8] hover:bg-[#EFF6FF] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <span className="text-sm font-bold text-white">{b.label}</span>
-              <span className="mt-0.5 text-[10px] text-slate-400">{b.hint}</span>
+              <span className="text-sm font-bold text-[#0F172A] tabular-nums">
+                {b.label}
+              </span>
+              <span className="mt-0.5 text-[10px] text-[#64748B]">
+                {b.hint}
+              </span>
             </button>
           ))}
         </div>
 
         {!user && (
-          <p className="mt-2.5 text-center text-xs text-slate-400">
+          <p className="mt-2.5 text-center text-xs text-[#64748B]">
             <button
               type="button"
               onClick={onRequireAuth}
-              className="font-semibold text-emerald-400 underline underline-offset-2 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              className="font-bold text-[#1D4ED8] underline underline-offset-2 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
             >
               Sign in
             </button>{" "}
@@ -163,10 +173,10 @@ export function PredictTab(props: {
         {feedback && (
           <p
             role="status"
-            className={`mt-3 rounded-lg px-3 py-2 text-xs font-medium ${
+            className={`mt-3 rounded-lg border px-3 py-2 text-xs font-medium ${
               feedback.kind === "ok"
-                ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-                : "border border-rose-500/30 bg-rose-500/10 text-rose-200"
+                ? "border-[#1D4ED8]/30 bg-[#EFF6FF] text-[#1E40AF]"
+                : "border-red-200 bg-red-50 text-[#DC2626]"
             }`}
           >
             {feedback.text}
@@ -176,12 +186,12 @@ export function PredictTab(props: {
 
       {/* Personal Picks */}
       {user && (
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-          <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <section className="kb-card p-4">
+          <h2 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-[#64748B]">
             Your Picks
           </h2>
           {myPredictions.length === 0 ? (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#64748B]">
               No predictions submitted yet. Pick an over above!
             </p>
           ) : (
@@ -189,27 +199,27 @@ export function PredictTab(props: {
               {myPredictions.slice(0, 8).map((p) => (
                 <li
                   key={p.id}
-                  className="flex items-center justify-between rounded-lg bg-slate-950/70 px-3 py-2"
+                  className="flex items-center justify-between rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2"
                 >
-                  <span className="text-slate-300">
+                  <span className="text-[#0F172A] tabular-nums">
                     C{p.cycle} · Inn {p.innings} · Over {p.overNumber}{" "}
-                    <span className="ml-1 rounded bg-slate-800 px-1.5 py-0.5 font-semibold text-white">
+                    <span className="ml-1 rounded bg-white px-1.5 py-0.5 font-bold text-[#0F172A] ring-1 ring-[#E5E7EB]">
                       {p.bucket}
                     </span>
                   </span>
                   <span className="font-bold tabular-nums">
                     {p.isVoid ? (
-                      <span className="text-slate-500">Void</span>
+                      <span className="text-[#64748B]">Void</span>
                     ) : p.pointsAwarded === null ? (
-                      <span className="text-amber-300">Pending</span>
+                      <span className="text-amber-700">Pending</span>
                     ) : (
                       <span
                         className={
                           p.pointsAwarded === 10
-                            ? "text-emerald-400"
+                            ? "text-[#1D4ED8]"
                             : p.pointsAwarded === 3
-                              ? "text-amber-300"
-                              : "text-slate-400"
+                              ? "text-amber-700"
+                              : "text-[#64748B]"
                         }
                       >
                         +{p.pointsAwarded} pts
@@ -224,54 +234,54 @@ export function PredictTab(props: {
       )}
 
       {/* Cumulative Leaderboard */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+      <section className="kb-card p-4">
         <div className="mb-2.5 flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
             Leaderboard (Cumulative)
           </h2>
           {viewerRank && (
-            <span className="text-xs font-semibold text-emerald-300">
+            <span className="text-xs font-bold text-[#1D4ED8] tabular-nums">
               You: #{viewerRank.rank} ({viewerRank.totalPoints} pts)
             </span>
           )}
         </div>
 
         {loading ? (
-          <div className="h-24 animate-pulse rounded-xl bg-slate-950" />
+          <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
         ) : leaderboard.length === 0 ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[#64748B]">
             No scored predictions yet. Be the first on the board!
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs tabular-nums">
-              <thead className="text-[11px] uppercase text-slate-500">
+              <thead className="border-b border-[#E5E7EB] text-[11px] uppercase text-[#64748B]">
                 <tr>
-                  <th className="pb-1.5 font-medium">#</th>
-                  <th className="pb-1.5 font-medium">Fan</th>
-                  <th className="pb-1.5 text-right font-medium">Exact</th>
-                  <th className="pb-1.5 text-right font-medium">Pts</th>
+                  <th className="pb-1.5 font-semibold">#</th>
+                  <th className="pb-1.5 font-semibold">Fan</th>
+                  <th className="pb-1.5 text-right font-semibold">Exact</th>
+                  <th className="pb-1.5 text-right font-semibold">Pts</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-[#E5E7EB]/70">
                 {leaderboard.map((entry) => {
                   const isMe = user?.id === entry.userId;
                   return (
                     <tr
                       key={entry.userId}
-                      className={isMe ? "bg-emerald-500/10" : undefined}
+                      className={isMe ? "bg-[#EFF6FF]" : undefined}
                     >
-                      <td className="py-1.5 pr-2 font-bold text-slate-400">
+                      <td className="py-2 pr-2 font-bold text-[#64748B]">
                         {entry.rank}
                       </td>
-                      <td className="py-1.5 pr-2 font-medium text-slate-100">
+                      <td className="py-2 pr-2 font-semibold text-[#0F172A]">
                         {entry.userName}
                         {isMe ? " (You)" : ""}
                       </td>
-                      <td className="py-1.5 text-right text-slate-400">
+                      <td className="py-2 text-right text-[#64748B]">
                         {entry.exactCount}
                       </td>
-                      <td className="py-1.5 text-right font-bold text-emerald-400">
+                      <td className="py-2 text-right font-bold text-[#1D4ED8]">
                         {entry.totalPoints}
                       </td>
                     </tr>
