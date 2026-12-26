@@ -443,7 +443,7 @@ export interface DemoPauseStore {
 }
 
 export function createInMemoryDemoPauseStore(
-  initialPaused = true,
+  initialPaused = false,
 ): DemoPauseStore {
   let paused = initialPaused;
   return {
@@ -498,10 +498,12 @@ export function createDemoSimulatorLoop(params: {
     const manualPaused = await pauseStore.getPaused();
     const activeClients = params.getActiveClientCount
       ? params.getActiveClientCount()
-      : 1;
-    const idlePaused = params.getActiveClientCount ? activeClients <= 0 : false;
+      : 0;
+    // Never halt ball delivery when local WS client count is 0 (clients may be
+    // connected to a standby instance behind the load balancer).
+    const idlePaused = false;
     return {
-      running: running && !manualPaused && !idlePaused,
+      running: running && !manualPaused,
       manualPaused,
       idlePaused,
       activeClients,

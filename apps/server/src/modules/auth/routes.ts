@@ -22,6 +22,8 @@ export interface AuthConfig {
   jwtExpiresIn: string;
   loginRateLimitMax?: number;
   loginRateLimitWindowMs?: number;
+  signupRateLimitMax?: number;
+  signupRateLimitWindowMs?: number;
 }
 
 export function createAuthMiddleware(jwtSecret: string) {
@@ -102,8 +104,21 @@ export function createAuthRouter(
     config.loginRateLimitMax ?? 10,
     config.loginRateLimitWindowMs ?? 60_000,
   );
+  const checkSignupLimit = createLoginRateLimiter(
+    config.signupRateLimitMax ?? 10,
+    config.signupRateLimitWindowMs ?? 15 * 60_000,
+  );
 
   router.post("/signup", async (req: Request, res: Response) => {
+    const signupIp = req.ip ?? "unknown";
+    if (!checkSignupLimit(signupIp)) {
+      res.setHeader("Retry-After", "900");
+      res
+        .status(429)
+        .json({ error: "Too many signups from this IP. Please try again later." });
+      return;
+    }
+
     const parsed = signupRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({

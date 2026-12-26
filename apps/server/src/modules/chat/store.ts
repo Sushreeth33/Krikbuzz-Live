@@ -1,9 +1,10 @@
 import { desc, eq } from "drizzle-orm";
 import type { ChatMessageRecord } from "@krikbuzz/shared";
 import type { AppDatabase } from "../../db/index.js";
-import { chatMessages } from "../../db/schema.js";
+import { chatMessages, matches } from "../../db/schema.js";
 
 export interface ChatStore {
+  matchExists?(matchId: string): Promise<boolean>;
   listRecent(matchId: string, limit?: number): Promise<ChatMessageRecord[]>;
   insertMessage(input: {
     matchId: string;
@@ -15,6 +16,15 @@ export interface ChatStore {
 
 export function createPgChatStore(db: AppDatabase): ChatStore {
   return {
+    async matchExists(matchId: string): Promise<boolean> {
+      const [row] = await db
+        .select({ id: matches.id })
+        .from(matches)
+        .where(eq(matches.id, matchId))
+        .limit(1);
+      return Boolean(row);
+    },
+
     async listRecent(matchId: string, limit = 50): Promise<ChatMessageRecord[]> {
       const rows = await db
         .select()

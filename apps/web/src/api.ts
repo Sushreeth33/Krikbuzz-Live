@@ -108,11 +108,13 @@ export function saveCachedSnapshot(
   matchId: string,
   snapshot: MatchSnapshot,
   instanceId: string | null,
+  balls?: BallRecord[],
 ): void {
   try {
     const payload: CachedSnapshot = {
       savedAt: new Date().toISOString(),
       snapshot,
+      ...(balls ? { balls } : {}),
       instanceId,
     };
     localStorage.setItem(`krikbuzz:snapshot:${matchId}`, JSON.stringify(payload));
@@ -306,9 +308,10 @@ export async function fetchDemoStatusApi(): Promise<DemoStatusDto> {
   return data;
 }
 
-export async function toggleDemoApi(): Promise<DemoStatusDto> {
+export async function toggleDemoApi(token: string): Promise<DemoStatusDto> {
   const { data } = await apiRequest<DemoStatusDto>("/api/demo/toggle", {
     method: "POST",
+    token,
   });
   return data;
 }

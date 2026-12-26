@@ -36,6 +36,13 @@ export function createChatRouter(deps: ChatRouterDeps): Router {
   router.get("/:id/chat", async (req, res: Response, next: NextFunction) => {
     try {
       const matchId = extractParam(req.params.id);
+      if (store.matchExists) {
+        const exists = await store.matchExists(matchId);
+        if (!exists) {
+          res.status(404).json({ error: `Match "${matchId}" not found` });
+          return;
+        }
+      }
       const messages = await store.listRecent(matchId, 50);
       res.status(200).json({ messages });
     } catch (err) {
@@ -50,6 +57,14 @@ export function createChatRouter(deps: ChatRouterDeps): Router {
       try {
         const matchId = extractParam(req.params.id);
         const user = req.user!;
+
+        if (store.matchExists) {
+          const exists = await store.matchExists(matchId);
+          if (!exists) {
+            res.status(404).json({ error: `Match "${matchId}" not found` });
+            return;
+          }
+        }
 
         const parsed = chatMessageRequestSchema.safeParse(req.body);
         if (!parsed.success) {
@@ -108,6 +123,16 @@ export function createChatRouter(deps: ChatRouterDeps): Router {
 
         res.status(201).json({ message: saved });
       } catch (err) {
+        const code =
+          typeof err === "object" && err !== null
+            ? (err as { code?: string; cause?: { code?: string } }).code ??
+              (err as { cause?: { code?: string } }).cause?.code
+            : undefined;
+        if (code === "23503") {
+          const matchId = extractParam(req.params.id);
+          res.status(404).json({ error: `Match "${matchId}" not found` });
+          return;
+        }
         next(err);
       }
     },

@@ -77,6 +77,7 @@ export interface StoredAuth {
 export interface CachedSnapshot {
   savedAt: string;
   snapshot: MatchSnapshot;
+  balls?: BallRecord[];
   instanceId: string | null;
 }
 

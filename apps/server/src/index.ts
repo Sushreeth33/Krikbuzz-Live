@@ -77,6 +77,7 @@ export function createApp(
 
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", 1);
   app.use(express.json({ limit: "64kb" }));
 
   app.get(API_HEALTH_PATH, (_req, res) => {
@@ -149,8 +150,6 @@ async function startServer(): Promise<void> {
 
   try {
     await redis.redisPub.connect();
-    // Ensure demo simulator starts paused by default on first boot (NX keeps existing state across restarts).
-    await redis.redisPub.set("demo:manual_paused", "1", "NX");
   } catch (err) {
     console.warn(
       "[redis] redisPub initial connect failed:",
@@ -304,8 +303,8 @@ async function startServer(): Promise<void> {
 
   // Shared Redis-backed pause state so `app-1` and `app-2` behind Caddy
   // always honor Pause/Start Demo regardless of which instance handles the click.
-  // Defaults to paused (`true`) on boot to prevent idle API quota usage.
-  let localDemoPausedFallback = true;
+  // Defaults to running (`false`) on a fresh boot.
+  let localDemoPausedFallback = false;
   const demoPauseStore = {
     async getPaused(): Promise<boolean> {
       if (redis.redisPub.status === "ready") {
@@ -333,13 +332,15 @@ async function startServer(): Promise<void> {
   const simulatorLoop = createDemoSimulatorLoop({
     lock: advisoryLock,
     bowl: (matchId) => bowlNextDelivery(matchId),
-    getActiveClientCount: () => hub.getTotalClientCount(),
     pauseStore: demoPauseStore,
     matchId: "demo",
     tickMs: env.SIMULATOR_TICK_MS,
   });
 
-  const demoRouter = createDemoRouter(simulatorLoop);
+  const demoRouter = createDemoRouter(simulatorLoop, {
+    requireAuth,
+    requireAdmin,
+  });
 
   const { server, wsServer } = createHttpAndWsServer({
     instanceId: env.INSTANCE_ID,

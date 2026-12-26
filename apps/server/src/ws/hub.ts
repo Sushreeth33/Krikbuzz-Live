@@ -18,6 +18,7 @@ import { balls, matches } from "../db/schema.js";
 import { mapBallRow } from "../modules/engine/simulator.js";
 
 export interface BallHistoryStore {
+  matchExists?(matchId: string): Promise<boolean>;
   listMatchIds(): Promise<string[]>;
   getLatestSeq(matchId: string): Promise<number>;
   getLatestBalls(matchId: string, limit: number): Promise<BallRecord[]>;
@@ -35,6 +36,15 @@ export interface BallHistoryStore {
 
 export function createPgBallHistoryStore(db: AppDatabase): BallHistoryStore {
   return {
+    async matchExists(matchId: string): Promise<boolean> {
+      const [row] = await db
+        .select({ id: matches.id })
+        .from(matches)
+        .where(eq(matches.id, matchId))
+        .limit(1);
+      return Boolean(row);
+    },
+
     async listMatchIds(): Promise<string[]> {
       const rows = await db
         .select({ id: matches.id })
@@ -425,6 +435,17 @@ export class WsHub {
     matchId: string,
     sinceRaw: number,
   ): Promise<void> {
+    // Prevent allocating hub state or polling loops for nonexistent match IDs.
+    if (!this.states.has(matchId) && this.historyStore.matchExists) {
+      const exists = await this.historyStore.matchExists(matchId);
+      if (!exists) {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.close(1008, `Unknown match "${matchId}"`);
+        }
+        return;
+      }
+    }
+
     const state = this.getOrCreateState(matchId);
     const since =
       Number.isFinite(sinceRaw) && sinceRaw >= 0 ? Math.floor(sinceRaw) : 0;
@@ -455,6 +476,40 @@ export class WsHub {
     }
 
     let cursor = since;
+
+    // Guard unbounded replay when `since` is 0/omitted or far behind the ring.
+    // Cap WS replay to a bounded window (at least WS_RING_SIZE = 1,000 balls);
+    // older gaps instruct the client to resync cleanly via the HTTP snapshot.
+    const maxReplayWindow = Math.max(this.ringSize, WS_RING_SIZE);
+    const oldestInRing = state.ring[0]?.seq;
+    if (
+      oldestInRing !== undefined &&
+      state.lastSeq - cursor > maxReplayWindow &&
+      cursor < oldestInRing - 1
+    ) {
+      await sendAsync(
+        ws,
+        serializeFrame({
+          type: "match_reset",
+          lastSeq: state.lastSeq,
+        }),
+      );
+      if (ws.readyState !== WebSocket.OPEN) {
+        return;
+      }
+      // Stream the bounded ring window synchronously and attach to live room.
+      for (const ball of state.ring) {
+        ws.send(
+          serializeFrame({
+            type: "ball",
+            seq: ball.seq,
+            ball,
+          }),
+        );
+      }
+      state.clients.add(ws);
+      return;
+    }
 
     // Phase 1: Paged old history replay (NEVER applies 1 MB live cutoff).
     while (ws.readyState === WebSocket.OPEN) {

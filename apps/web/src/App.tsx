@@ -98,7 +98,7 @@ export default function App() {
   const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null);
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
-  const [demoPaused, setDemoPaused] = useState(true);
+  const [demoPaused, setDemoPaused] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
   const [demoError, setDemoError] = useState<string | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">(() =>
@@ -195,7 +195,7 @@ export default function App() {
             const recentHistory = await fetchBallsSinceApi(
               matchId,
               hydrateSince,
-              120,
+              1000,
               signal,
             );
             const cycleHistory = recentHistory.filter(
@@ -219,13 +219,13 @@ export default function App() {
         setLatestSummary(snap.latestInningsSummary);
         setHttpInstanceId(instanceId);
         setOfflineSavedAt(new Date().toISOString());
-        saveCachedSnapshot(matchId, snap, instanceId);
+        saveCachedSnapshot(matchId, snap, instanceId, hydratedBalls);
       } catch (err) {
         if (signal?.aborted) return;
         const cached = loadCachedSnapshot(matchId);
         if (cached) {
           setSnapshot(cached.snapshot);
-          setBalls(cached.snapshot.recentBalls);
+          setBalls(cached.balls ?? cached.snapshot.recentBalls);
           setLatestSummary(cached.snapshot.latestInningsSummary);
           setHttpInstanceId(cached.instanceId);
           setOfflineSavedAt(cached.savedAt);
@@ -278,8 +278,8 @@ export default function App() {
     const now = Date.now();
     if (now - lastSaveRef.current < 1000) return;
     lastSaveRef.current = now;
-    saveCachedSnapshot(matchId, snapshot, httpInstanceId);
-  }, [matchId, snapshot, httpInstanceId]);
+    saveCachedSnapshot(matchId, snapshot, httpInstanceId, balls);
+  }, [matchId, snapshot, httpInstanceId, balls]);
 
   const { status: socketStatus, instanceId: wsInstanceId } = useMatchSocket({
     matchId,
@@ -332,7 +332,7 @@ export default function App() {
             lastSeq: Math.max(prev.lastSeq, seq),
             scorecard: nextScorecard,
             firstInningsScore: nextFirstInningsScore,
-            recentBalls: inningsBalls.slice(-18),
+            recentBalls: inningsBalls,
             match: {
               ...prev.match,
               cycle: ball.cycle,
@@ -485,10 +485,11 @@ export default function App() {
   };
 
   const handleToggleDemo = async () => {
+    if (!auth || auth.user.role !== "admin") return;
     setDemoBusy(true);
     setDemoError(null);
     try {
-      const next = await toggleDemoApi();
+      const next = await toggleDemoApi(auth.token);
       setDemoPaused(next.manualPaused);
     } catch (err) {
       setDemoError(
@@ -634,14 +635,7 @@ export default function App() {
                     onSimulate={handleSimulate}
                   />
                 </>
-              ) : (
-                <DemoControlBar
-                  demoPaused={demoPaused}
-                  demoBusy={demoBusy}
-                  isOnline={isOnline}
-                  onToggleDemo={() => void handleToggleDemo()}
-                />
-              )
+              ) : undefined
             }
           />
         )}

@@ -19,8 +19,8 @@ import {
 } from "../engine/simulator.js";
 import type { AuthenticatedRequest } from "../auth/routes.js";
 
-const DEFAULT_BALLS_PAGE_SIZE = 100;
-const MAX_BALLS_PAGE_SIZE = 200;
+const DEFAULT_BALLS_PAGE_SIZE = 1000;
+const MAX_BALLS_PAGE_SIZE = 5000;
 
 function mapMatchRow(row: typeof matches.$inferSelect): MatchRecord {
   return {
@@ -190,7 +190,7 @@ export function createMatchesRouter(deps: MatchesRouterDeps): Router {
         lastSeq: row.latestSeq,
         scorecard,
         firstInningsScore,
-        recentBalls: mappedBalls.slice(-18),
+        recentBalls: mappedBalls,
         openWindow: {
           cycle: row.openCycle,
           innings: row.openInnings === 2 ? 2 : 1,
