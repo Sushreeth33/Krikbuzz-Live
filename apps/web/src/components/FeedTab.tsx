@@ -4,10 +4,10 @@ import type {
   MatchSnapshot,
   Scorecard,
 } from "../types";
-import { getBallPill } from "../utils/ballStyle";
 import { WinPredictorCard } from "./WinPredictorCard";
 import { OverByOverStrip } from "./OverByOverStrip";
 import { MiniScorecardCard } from "./MiniScorecardCard";
+import { LiveCommentaryFeed } from "./LiveCommentaryFeed";
 
 export function FeedTab(props: {
   snapshot: MatchSnapshot | null;
@@ -53,8 +53,6 @@ export function FeedTab(props: {
   const currentInningsBalls = match
     ? currentCycleBalls.filter((b) => b.innings === match.currentInnings)
     : balls;
-
-  const reverseFeed = [...balls].reverse();
 
   return (
     <div className="space-y-4">
@@ -109,52 +107,12 @@ export function FeedTab(props: {
         </section>
       )}
 
-      {/* Section 5: Live Commentary (kept intact for Task 4) */}
-      <section aria-label="Ball by ball commentary" className="space-y-2.5">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
-          Live Commentary
-        </h2>
-
-        {reverseFeed.length === 0 ? (
-          <div className="kb-card p-6 text-center text-sm text-[#64748B]">
-            No balls bowled yet in this match.
-          </div>
-        ) : (
-          reverseFeed.map((b) => {
-            const badge = getBallPill(b);
-            return (
-              <article key={b.seq} className="kb-card flex gap-3 p-3.5">
-                <div className="flex flex-col items-center gap-1">
-                  <span className={badge.cls}>{badge.label}</span>
-                  <span className="text-[10px] font-semibold tabular-nums text-[#64748B]">
-                    {b.overNumber - 1}.{b.ballInOver}
-                  </span>
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-[11px] font-semibold text-[#64748B]">
-                      {b.bowler} to {b.striker}
-                    </p>
-                    <span
-                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
-                        b.commentarySource === "ai"
-                          ? "bg-[#EFF6FF] text-[#1D4ED8] ring-1 ring-[#1D4ED8]/30"
-                          : "bg-slate-100 text-[#64748B]"
-                      }`}
-                    >
-                      {b.commentarySource === "ai" ? "AI" : "Live"}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm leading-snug text-[#0F172A]">
-                    {b.commentary}
-                  </p>
-                </div>
-              </article>
-            );
-          })
-        )}
-      </section>
+      {/* Section 5: Live Commentary Feed & End-of-Over Summary Cards */}
+      <LiveCommentaryFeed
+        match={match}
+        balls={balls}
+        inningsComplete={Boolean(scorecard?.isComplete)}
+      />
     </div>
   );
 }
