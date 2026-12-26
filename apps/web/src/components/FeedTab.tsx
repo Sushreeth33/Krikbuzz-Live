@@ -1,8 +1,16 @@
-import { useState } from "react";
-import type { BallRecord, InningsSummaryDto, Scorecard } from "../types";
+import type {
+  BallRecord,
+  InningsSummaryDto,
+  MatchSnapshot,
+  Scorecard,
+} from "../types";
 import { getBallPill } from "../utils/ballStyle";
+import { WinPredictorCard } from "./WinPredictorCard";
+import { OverByOverStrip } from "./OverByOverStrip";
+import { MiniScorecardCard } from "./MiniScorecardCard";
 
 export function FeedTab(props: {
+  snapshot: MatchSnapshot | null;
   scorecard: Scorecard | null;
   balls: BallRecord[];
   latestSummary: InningsSummaryDto | null;
@@ -10,15 +18,15 @@ export function FeedTab(props: {
   error: string | null;
   onRetry: () => void;
 }) {
-  const { scorecard, balls, latestSummary, loading, error, onRetry } = props;
-  const [showScorecard, setShowScorecard] = useState(true);
+  const { snapshot, scorecard, balls, latestSummary, loading, error, onRetry } =
+    props;
 
   if (loading && !scorecard) {
     return (
       <div className="space-y-3" aria-label="Loading live feed">
-        <div className="h-16 animate-pulse rounded-2xl border border-[#E5E7EB] bg-white" />
+        <div className="h-20 animate-pulse rounded-2xl border border-[#E5E7EB] bg-white" />
+        <div className="h-20 animate-pulse rounded-2xl border border-[#E5E7EB] bg-white" />
         <div className="h-40 animate-pulse rounded-2xl border border-[#E5E7EB] bg-white" />
-        <div className="h-24 animate-pulse rounded-2xl border border-[#E5E7EB] bg-white" />
       </div>
     );
   }
@@ -38,50 +46,42 @@ export function FeedTab(props: {
     );
   }
 
-  const recentStrip = [...balls].slice(-8);
+  const match = snapshot?.match ?? null;
+  const currentCycleBalls = match
+    ? balls.filter((b) => b.cycle === match.cycle)
+    : balls;
+  const currentInningsBalls = match
+    ? currentCycleBalls.filter((b) => b.innings === match.currentInnings)
+    : balls;
+
   const reverseFeed = [...balls].reverse();
 
   return (
     <div className="space-y-4">
-      {/* Current Over / Recent Balls Strip */}
-      <section aria-label="Recent deliveries" className="kb-card p-3.5">
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
-            Recent Deliveries
-          </h2>
-          {scorecard?.currentBowler && (
-            <span className="text-xs text-[#64748B]">
-              Bowling:{" "}
-              <span className="font-semibold text-[#0F172A]">
-                {scorecard.currentBowler}
-              </span>
-            </span>
-          )}
-        </div>
+      {/* Section 1: Match Win Predictor Bar */}
+      {match && (
+        <WinPredictorCard match={match} balls={currentCycleBalls} />
+      )}
 
-        {recentStrip.length === 0 ? (
-          <p className="text-xs text-[#64748B]">
-            Waiting for the first ball to be bowled...
-          </p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {recentStrip.map((b) => {
-              const badge = getBallPill(b);
-              return (
-                <span
-                  key={b.seq}
-                  title={`Over ${b.overNumber - 1}.${b.ballInOver} · #${b.seq}`}
-                  className={badge.cls}
-                >
-                  {badge.label}
-                </span>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      {/* Section 2: CREX-Style Over-by-Over Recent Deliveries Strip */}
+      {match && (
+        <OverByOverStrip
+          balls={currentInningsBalls}
+          innings={match.currentInnings}
+          currentBowler={scorecard?.currentBowler ?? null}
+        />
+      )}
 
-      {/* AI Innings Summary Card */}
+      {/* Section 3: Crease-Only Mini Scorecard */}
+      {match && (
+        <MiniScorecardCard
+          match={match}
+          balls={currentCycleBalls}
+          squads={snapshot?.squads}
+        />
+      )}
+
+      {/* Section 4: Innings Wrap Card (directly below Mini Scorecard) */}
       {latestSummary && (
         <section
           aria-label="Innings summary"
@@ -109,116 +109,7 @@ export function FeedTab(props: {
         </section>
       )}
 
-      {/* Batting & Bowling Scorecard */}
-      {scorecard && (scorecard.batters.length > 0 || scorecard.bowlers.length > 0) && (
-        <section className="kb-card overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setShowScorecard((v) => !v)}
-            aria-expanded={showScorecard}
-            className="flex w-full items-center justify-between bg-[#F8FAFC] px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#1D4ED8]"
-          >
-            <span>Batting &amp; Bowling</span>
-            <span className="text-[#1D4ED8]">
-              {showScorecard ? "Hide" : "Show"}
-            </span>
-          </button>
-
-          {showScorecard && (
-            <div className="space-y-4 border-t border-[#E5E7EB] p-3.5">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="border-b border-[#E5E7EB] text-[11px] uppercase text-[#64748B]">
-                    <tr>
-                      <th className="pb-1.5 font-semibold">Batter</th>
-                      <th className="pb-1.5 text-right font-semibold">R</th>
-                      <th className="pb-1.5 text-right font-semibold">B</th>
-                      <th className="pb-1.5 text-right font-semibold">4s</th>
-                      <th className="pb-1.5 text-right font-semibold">6s</th>
-                      <th className="pb-1.5 text-right font-semibold">SR</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E5E7EB]/70">
-                    {scorecard.batters.map((bat) => {
-                      const onStrike =
-                        scorecard.currentStriker === bat.name && !bat.isOut;
-                      return (
-                        <tr key={bat.name}>
-                          <td className="py-2 pr-2">
-                            <span
-                              className={`font-semibold ${bat.isOut ? "text-[#64748B]" : "text-[#0F172A]"}`}
-                            >
-                              {bat.name}
-                              {onStrike ? " *" : ""}
-                            </span>
-                            {bat.isOut && (
-                              <span className="ml-1.5 text-[10px] font-medium text-[#DC2626]">
-                                {bat.dismissal}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2 text-right font-bold text-[#0F172A]">
-                            {bat.runs}
-                          </td>
-                          <td className="py-2 text-right text-[#64748B]">
-                            {bat.ballsFaced}
-                          </td>
-                          <td className="py-2 text-right text-[#64748B]">
-                            {bat.fours}
-                          </td>
-                          <td className="py-2 text-right text-[#64748B]">
-                            {bat.sixes}
-                          </td>
-                          <td className="py-2 text-right text-[#64748B]">
-                            {bat.strikeRate}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="overflow-x-auto border-t border-[#E5E7EB] pt-3">
-                <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="border-b border-[#E5E7EB] text-[11px] uppercase text-[#64748B]">
-                    <tr>
-                      <th className="pb-1.5 font-semibold">Bowler</th>
-                      <th className="pb-1.5 text-right font-semibold">O</th>
-                      <th className="pb-1.5 text-right font-semibold">R</th>
-                      <th className="pb-1.5 text-right font-semibold">W</th>
-                      <th className="pb-1.5 text-right font-semibold">Eco</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E5E7EB]/70">
-                    {scorecard.bowlers.map((bowl) => (
-                      <tr key={bowl.name}>
-                        <td className="py-2 pr-2 font-semibold text-[#0F172A]">
-                          {bowl.name}
-                        </td>
-                        <td className="py-2 text-right text-[#64748B]">
-                          {bowl.overs}
-                        </td>
-                        <td className="py-2 text-right text-[#0F172A]">
-                          {bowl.runsConceded}
-                        </td>
-                        <td className="py-2 text-right font-bold text-[#1D4ED8]">
-                          {bowl.wickets}
-                        </td>
-                        <td className="py-2 text-right text-[#64748B]">
-                          {bowl.economy}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Ball-by-Ball Commentary Feed */}
+      {/* Section 5: Live Commentary (kept intact for Task 4) */}
       <section aria-label="Ball by ball commentary" className="space-y-2.5">
         <h2 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
           Live Commentary

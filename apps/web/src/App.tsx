@@ -231,7 +231,7 @@ export default function App() {
       onBall: (seq, ball, incomingScorecard) => {
         setBalls((prev) => {
           if (prev.some((b) => b.seq === seq)) return prev;
-          return [...prev, ball].slice(-40);
+          return [...prev, ball].slice(-80);
         });
 
         setSnapshot((prev) => {
@@ -501,6 +501,7 @@ export default function App() {
 
         {activeTab === "live" && (
           <FeedTab
+            snapshot={snapshot}
             scorecard={snapshot?.scorecard ?? null}
             balls={balls}
             latestSummary={latestSummary}
