@@ -1,5 +1,8 @@
 # Krikbuzz Live
 
+**Live Demo:** https://krikbuzz-sushreeth.duckdns.org  
+*(HTTPS/WSS single-origin via Caddy on an Indian-region VM — 50-client remote WSS p99: **313 ms**, 0 gaps / 0 dups)*
+
 Real-time T20 cricket streaming center built as a **stateful, fault-tolerant streaming system first** and an AI application second. Single TypeScript monorepo (`packages/shared`, `apps/server`, `apps/web`) deployed as **5 Docker containers from 1 app image** behind Caddy with PostgreSQL advisory-lock leader failover, Redis Pub/Sub fan-out, and zero-hallucination AI.
 
 ---
@@ -154,11 +157,13 @@ All tests and benchmarks below were executed live on this project:
 
 | Test Run | Connected | Instance Split | Frames | Gaps / Dups / Errors | DB→WS Latency (p50 / p95 / p99) | Fan-Out Spread (p50 / p95 / p99) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **50 clients (full replay `since=0`)** | 50 / 50 | balanced | 16,250 | 0 / 0 / 0 | *(includes historical replay)* | — |
-| **50 clients (live `since=334`)** | 50 / 50 | `app-1`: 25, `app-2`: 25 | 300 | 0 / 0 / 0 | **38 / 66 / 67 ms** | **6 / 14 / 25 ms** |
-| **500 clients (live `since=349`)** | 500 / 500 | `app-1`: 250, `app-2`: 250 | 3,500 | 0 / 0 / 0 | **73 / 1653 / 2102 ms** | **27 / 794 / 1243 ms** |
+| **Remote 50 clients (`wss://`, replay `since=0`, 20s)** | 50 / 50 | balanced | 26,912 | 0 / 0 / 0 | *(includes historical replay)* | — |
+| **Remote 50 clients (`wss://`, live `since=1256`, 20s)** | 50 / 50 | balanced | 350 | 0 / 0 / 0 | **191 / 279 / 313 ms** | **17 / 136 / 170 ms** |
+| **Local 50 clients (full replay `since=0`)** | 50 / 50 | balanced | 16,250 | 0 / 0 / 0 | *(includes historical replay)* | — |
+| **Local 50 clients (live `since=334`)** | 50 / 50 | `app-1`: 25, `app-2`: 25 | 300 | 0 / 0 / 0 | **38 / 66 / 67 ms** | **6 / 14 / 25 ms** |
+| **Local 500 clients (live `since=349`)** | 500 / 500 | `app-1`: 250, `app-2`: 250 | 3,500 | 0 / 0 / 0 | **73 / 1653 / 2102 ms** | **27 / 794 / 1243 ms** |
 
-*(Measured on a single local Windows Docker Desktop host running Caddy, 2 app containers, Postgres, Redis, and the load generator simultaneously. At 50 clients, p99 is **67 ms** — well below the 1,000 ms gate. At 500 clients, reliability remains 100% with 0 gaps/dups/errors, while single-host L7 proxy + client fan-out pushes p99 past 1 s.)*
+*(Remote tests were executed over the public internet from a local Windows PC against `wss://krikbuzz-sushreeth.duckdns.org/ws`, hitting **313 ms** p99 — well below the 1,000 ms gate. Local tests were measured on a single Windows Docker Desktop host running all 5 containers plus the load generator; at 500 clients reliability stayed 100% with 0 gaps/dups/errors while single-host L7 proxy + fan-out pushed p99 past 1 s.)*
 
 Run the built-in load script against any deployment:
 ```bash
