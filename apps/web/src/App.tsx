@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { computeScorecard, type SimulateBallOverride } from "@krikbuzz/shared";
 import {
   askMatchApi,
+  fetchBallsSinceApi,
   fetchChatApi,
   fetchLeaderboardApi,
   fetchMatchSnapshot,
@@ -23,7 +24,7 @@ import { useMatchSocket } from "./hooks/useMatchSocket";
 import { ScoreboardHeader } from "./components/ScoreboardHeader";
 import { MatchInfoTab } from "./components/MatchInfoTab";
 import { FeedTab } from "./components/FeedTab";
-import { ScorecardPlaceholder } from "./components/ScorecardPlaceholder";
+import { ScorecardTab } from "./components/ScorecardTab";
 import { PredictTab } from "./components/PredictTab";
 import { ChatTab } from "./components/ChatTab";
 import { AskTab } from "./components/AskTab";
@@ -152,8 +153,37 @@ export default function App() {
           matchId,
           signal,
         );
+
+        // Hydrate full current cycle (both 1st and 2nd innings, ~60–75 balls for T5)
+        // using existing paged /balls endpoint without altering any API contract.
+        let hydratedBalls = snap.recentBalls;
+        if (snap.lastSeq > 0) {
+          try {
+            const hydrateSince = Math.max(0, snap.lastSeq - 100);
+            const recentHistory = await fetchBallsSinceApi(
+              matchId,
+              hydrateSince,
+              120,
+              signal,
+            );
+            const cycleHistory = recentHistory.filter(
+              (b) => b.cycle === snap.cycle,
+            );
+            if (cycleHistory.length > 0) {
+              const merged = new Map<number, BallRecord>();
+              for (const b of cycleHistory) merged.set(b.seq, b);
+              for (const b of snap.recentBalls) merged.set(b.seq, b);
+              hydratedBalls = Array.from(merged.values()).sort(
+                (a, b) => a.seq - b.seq,
+              );
+            }
+          } catch {
+            // Fall back to snapshot.recentBalls on transient failure.
+          }
+        }
+
         setSnapshot(snap);
-        setBalls(snap.recentBalls);
+        setBalls(hydratedBalls);
         setLatestSummary(snap.latestInningsSummary);
         setHttpInstanceId(instanceId);
         setOfflineSavedAt(new Date().toISOString());
@@ -231,7 +261,7 @@ export default function App() {
       onBall: (seq, ball, incomingScorecard) => {
         setBalls((prev) => {
           if (prev.some((b) => b.seq === seq)) return prev;
-          return [...prev, ball].slice(-80);
+          return [...prev, ball].slice(-120);
         });
 
         setSnapshot((prev) => {
@@ -511,7 +541,13 @@ export default function App() {
           />
         )}
 
-        {activeTab === "scorecard" && <ScorecardPlaceholder />}
+        {activeTab === "scorecard" && (
+          <ScorecardTab
+            snapshot={snapshot}
+            balls={balls}
+            loading={loading}
+          />
+        )}
 
         {activeTab === "stats" && (
           <AskTab

@@ -17,6 +17,7 @@ import type { ExtraType, MatchSquads } from "./schemas.js";
 export type AnalyticsBallInput = CricketBallInput & {
   matchId?: string;
   cycle?: number;
+  fielder?: string | null;
   commentary?: string;
   commentarySource?: "ai" | "template";
   createdAt?: string;
@@ -119,6 +120,10 @@ export interface PartnershipRow {
   wicketNumber: number;
   batter1: string;
   batter2: string;
+  batter1Runs: number;
+  batter1Balls: number;
+  batter2Runs: number;
+  batter2Balls: number;
   runs: number;
   balls: number;
   isUnbroken: boolean;
@@ -200,10 +205,31 @@ export function getCompactBallLabel(ball: {
   return String(clamp(ball.runsBat, 0, 6)) as CompactBallLabel;
 }
 
+function resolveFielder(
+  ball: AnalyticsBallInput,
+  normalizedType: string,
+  bowlingSquad: readonly { name: string; isKeeper?: boolean }[],
+): string | null {
+  if (ball.fielder && ball.fielder.trim()) {
+    return ball.fielder.trim();
+  }
+  if (bowlingSquad.length === 0) {
+    return null;
+  }
+  if (normalizedType === "stumped") {
+    const keeper = bowlingSquad.find((p) => p.isKeeper);
+    return keeper?.name ?? bowlingSquad[0]!.name;
+  }
+  const index = Math.abs(ball.seq ?? 0) % bowlingSquad.length;
+  return bowlingSquad[index]!.name;
+}
+
 function formatDismissalText(
-  wicketType: string | null,
-  bowler: string,
+  ball: AnalyticsBallInput,
+  bowlingSquad: readonly { name: string; isKeeper?: boolean }[],
 ): string {
+  const wicketType = ball.wicketType;
+  const bowler = ball.bowler;
   if (!wicketType) return `b ${bowler}`;
   const normalized = wicketType.toLowerCase().replace(/[\s-]/g, "_");
   switch (normalized) {
@@ -211,15 +237,25 @@ function formatDismissalText(
       return `b ${bowler}`;
     case "lbw":
       return `lbw b ${bowler}`;
-    case "caught":
-      return `c b ${bowler}`;
-    case "stumped":
-      return `st b ${bowler}`;
+    case "caught": {
+      const fielder = resolveFielder(ball, normalized, bowlingSquad);
+      if (!fielder) return `c & b ${bowler}`;
+      if (fielder.toLowerCase() === bowler.toLowerCase()) {
+        return `c & b ${bowler}`;
+      }
+      return `c ${fielder} b ${bowler}`;
+    }
+    case "stumped": {
+      const keeper = resolveFielder(ball, normalized, bowlingSquad);
+      return keeper ? `st †${keeper} b ${bowler}` : `st b ${bowler}`;
+    }
     case "hit_wicket":
-      return `hit wkt b ${bowler}`;
+      return `hit wicket b ${bowler}`;
     case "run_out":
-    case "runout":
-      return "run out";
+    case "runout": {
+      const fielder = resolveFielder(ball, normalized, bowlingSquad);
+      return fielder ? `run out (${fielder})` : "run out";
+    }
     case "retired_hurt":
       return "retired hurt";
     case "obstructing_field":
@@ -459,6 +495,7 @@ function buildSingleInningsScorecard(params: {
   battingTeam: string;
   bowlingTeam: string;
   battingSquadNames: readonly string[];
+  bowlingSquad: readonly { name: string; isKeeper?: boolean }[];
   maxOvers: number;
   target: number | null;
 }): InningsScorecard | null {
@@ -541,6 +578,10 @@ function buildSingleInningsScorecard(params: {
   let currentStandBalls = 0;
   let currentStandBat1 = sorted[0]!.striker;
   let currentStandBat2 = sorted[0]!.nonStriker;
+  let currentStandBat1Runs = 0;
+  let currentStandBat1Balls = 0;
+  let currentStandBat2Runs = 0;
+  let currentStandBat2Balls = 0;
   let nextWicketNumber = 1;
 
   let wides = 0;
@@ -584,14 +625,22 @@ function buildSingleInningsScorecard(params: {
     ob.runsCharged += runsChargedToBowler;
     overBowlerMap.set(overBowlerKey, ob);
 
-    // Partnership accumulation
+    // Partnership accumulation (per-batter bat runs & balls + total incl. extras)
     if (currentStandRuns === 0 && currentStandBalls === 0) {
       currentStandBat1 = ball.striker;
       currentStandBat2 = ball.nonStriker;
     }
     currentStandRuns += ballRuns;
-    if (isBallFacedByBatter(ball.extraType)) {
+    const faced = isBallFacedByBatter(ball.extraType);
+    if (faced) {
       currentStandBalls += 1;
+    }
+    if (ball.striker === currentStandBat1) {
+      currentStandBat1Runs += ball.runsBat;
+      if (faced) currentStandBat1Balls += 1;
+    } else if (ball.striker === currentStandBat2) {
+      currentStandBat2Runs += ball.runsBat;
+      if (faced) currentStandBat2Balls += 1;
     }
 
     if (ball.isWicket) {
@@ -599,7 +648,7 @@ function buildSingleInningsScorecard(params: {
       const outName = ball.playerOut ?? ball.striker;
       const dismissed = ensureBatter(outName);
       dismissed.isOut = true;
-      dismissed.dismissalText = formatDismissalText(ball.wicketType, ball.bowler);
+      dismissed.dismissalText = formatDismissalText(ball, params.bowlingSquad);
 
       if (isBowlerWicket(ball.isWicket, ball.wicketType)) {
         bowler.wickets += 1;
@@ -616,6 +665,10 @@ function buildSingleInningsScorecard(params: {
         wicketNumber: nextWicketNumber,
         batter1: currentStandBat1,
         batter2: currentStandBat2,
+        batter1Runs: currentStandBat1Runs,
+        batter1Balls: currentStandBat1Balls,
+        batter2Runs: currentStandBat2Runs,
+        batter2Balls: currentStandBat2Balls,
         runs: currentStandRuns,
         balls: currentStandBalls,
         isUnbroken: false,
@@ -624,6 +677,10 @@ function buildSingleInningsScorecard(params: {
       nextWicketNumber += 1;
       currentStandRuns = 0;
       currentStandBalls = 0;
+      currentStandBat1Runs = 0;
+      currentStandBat1Balls = 0;
+      currentStandBat2Runs = 0;
+      currentStandBat2Balls = 0;
     }
   }
 
@@ -633,6 +690,10 @@ function buildSingleInningsScorecard(params: {
       wicketNumber: nextWicketNumber,
       batter1: currentStandBat1,
       batter2: currentStandBat2,
+      batter1Runs: currentStandBat1Runs,
+      batter1Balls: currentStandBat1Balls,
+      batter2Runs: currentStandBat2Runs,
+      batter2Balls: currentStandBat2Balls,
       runs: currentStandRuns,
       balls: currentStandBalls,
       isUnbroken: true,
@@ -735,6 +796,7 @@ export function computeFullInningsScorecards(
     battingTeam: team1,
     bowlingTeam: team2,
     battingSquadNames: squads?.teamA.map((p) => p.name) ?? [],
+    bowlingSquad: squads?.teamB ?? [],
     maxOvers,
     target: null,
   });
@@ -749,6 +811,7 @@ export function computeFullInningsScorecards(
     battingTeam: team2,
     bowlingTeam: team1,
     battingSquadNames: squads?.teamB.map((p) => p.name) ?? [],
+    bowlingSquad: squads?.teamA ?? [],
     maxOvers,
     target: derivedTarget,
   });

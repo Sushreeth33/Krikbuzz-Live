@@ -277,6 +277,10 @@ describe("Shared Cricket Analytics Engine (@krikbuzz/shared)", () => {
       wicketNumber: 1,
       batter1: "A1",
       batter2: "A2",
+      batter1Runs: 5,
+      batter1Balls: 3,
+      batter2Runs: 0,
+      batter2Balls: 0,
       runs: 7,
       balls: 3,
       isUnbroken: false,
@@ -285,10 +289,17 @@ describe("Shared Cricket Analytics Engine (@krikbuzz/shared)", () => {
       wicketNumber: 2,
       batter1: "A3",
       batter2: "A1",
+      batter1Runs: 6,
+      batter1Balls: 3,
+      batter2Runs: 0,
+      batter2Balls: 6,
       runs: 6,
       balls: 9,
       isUnbroken: true,
     });
+
+    const a2 = inn1.batters.find((b) => b.name === "A2")!;
+    expect(a2.dismissalText).toBe("run out (B4)");
 
     const b1 = inn1.bowlers.find((b) => b.name === "B1")!;
     expect(b1.wickets).toBe(0); // Run-out excluded
@@ -299,6 +310,51 @@ describe("Shared Cricket Analytics Engine (@krikbuzz/shared)", () => {
     expect(b4.maidens).toBe(1);
     expect(b4.runs).toBe(0);
     expect(b4.overs).toBe("1.0");
+  });
+
+  it("formats all authentic cricket dismissal texts deterministically", () => {
+    const squad: MatchSquads = {
+      teamA: [
+        { name: "Bat1", role: "Batter" },
+        { name: "Bat2", role: "Batter" },
+        { name: "Bat3", role: "Batter" },
+        { name: "Bat4", role: "Batter" },
+        { name: "Bat5", role: "Batter" },
+        { name: "Bat6", role: "Batter" },
+        { name: "Bat7", role: "Batter" },
+      ],
+      teamB: [
+        { name: "Bowl1", role: "Bowler" },
+        { name: "KeeperX", role: "Batter", isKeeper: true },
+        { name: "FielderY", role: "Batter" },
+      ],
+    };
+
+    const balls: AnalyticsBallInput[] = [
+      // c FielderY b Bowl1 (explicit fielder)
+      makeBall({ seq: 1, striker: "Bat1", nonStriker: "Bat2", bowler: "Bowl1", isWicket: true, wicketType: "caught", playerOut: "Bat1", fielder: "FielderY" }),
+      // c & b Bowl1 (fielder is bowler)
+      makeBall({ seq: 2, striker: "Bat2", nonStriker: "Bat3", bowler: "Bowl1", isWicket: true, wicketType: "caught", playerOut: "Bat2", fielder: "Bowl1" }),
+      // run out (FielderY) on non-striker
+      makeBall({ seq: 3, striker: "Bat3", nonStriker: "Bat4", bowler: "Bowl1", isWicket: true, wicketType: "run_out", playerOut: "Bat4", fielder: "FielderY" }),
+      // st †KeeperX b Bowl1 (auto-resolves WK from squads)
+      makeBall({ seq: 4, striker: "Bat3", nonStriker: "Bat5", bowler: "Bowl1", isWicket: true, wicketType: "stumped", playerOut: "Bat3" }),
+      // lbw b Bowl1
+      makeBall({ seq: 5, striker: "Bat5", nonStriker: "Bat6", bowler: "Bowl1", isWicket: true, wicketType: "lbw", playerOut: "Bat5" }),
+      // b Bowl1
+      makeBall({ seq: 6, striker: "Bat6", nonStriker: "Bat7", bowler: "Bowl1", isWicket: true, wicketType: "bowled", playerOut: "Bat6" }),
+    ];
+
+    const { firstInnings } = computeFullInningsScorecards(balls, squad, "A", "B");
+    const byName = new Map(firstInnings!.batters.map((b) => [b.name, b.dismissalText]));
+
+    expect(byName.get("Bat1")).toBe("c FielderY b Bowl1");
+    expect(byName.get("Bat2")).toBe("c & b Bowl1");
+    expect(byName.get("Bat4")).toBe("run out (FielderY)");
+    expect(byName.get("Bat3")).toBe("st †KeeperX b Bowl1");
+    expect(byName.get("Bat5")).toBe("lbw b Bowl1");
+    expect(byName.get("Bat6")).toBe("b Bowl1");
+    expect(byName.get("Bat7")).toBe("not out");
   });
 
   it("ranks match leaders across both innings", () => {

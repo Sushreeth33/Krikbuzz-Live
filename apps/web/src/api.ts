@@ -1,6 +1,7 @@
 import type { SimulateBallOverride } from "@krikbuzz/shared";
 import type {
   AskResponseDto,
+  BallRecord,
   CachedSnapshot,
   ChatMessageRecord,
   LeaderboardEntryDto,
@@ -132,6 +133,19 @@ export async function fetchMatchSnapshot(
     snapshot: data,
     instanceId: headers.get("x-instance-id"),
   };
+}
+
+export async function fetchBallsSinceApi(
+  matchId: string,
+  since: number,
+  limit = 120,
+  signal?: AbortSignal,
+): Promise<BallRecord[]> {
+  const { data } = await apiRequest<{ balls: BallRecord[] }>(
+    `/api/matches/${encodeURIComponent(matchId)}/balls?since=${since}&limit=${limit}`,
+    { signal },
+  );
+  return data.balls;
 }
 
 export async function fetchHealth(): Promise<string | null> {
