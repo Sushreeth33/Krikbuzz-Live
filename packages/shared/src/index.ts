@@ -1,5 +1,6 @@
 export * from "./schemas.js";
 export * from "./cricket.js";
+export * from "./analytics.js";
 
 export const HEALTH_STATUS_OK = "ok" as const;
 
