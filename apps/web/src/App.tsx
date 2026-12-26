@@ -23,6 +23,7 @@ import {
   unsubscribePushApi,
 } from "./api";
 import { useMatchSocket } from "./hooks/useMatchSocket";
+import { useLiveDocumentTitle } from "./hooks/useLiveDocumentTitle";
 import { ScoreboardHeader } from "./components/ScoreboardHeader";
 import { MatchInfoTab } from "./components/MatchInfoTab";
 import { FeedTab } from "./components/FeedTab";
@@ -121,6 +122,9 @@ export default function App() {
   };
 
   const lastSaveRef = useRef<number>(0);
+
+  // Keep browser tab title synced with live match score
+  useLiveDocumentTitle(snapshot);
 
   // Track online/offline transitions
   useEffect(() => {
