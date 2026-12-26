@@ -36,6 +36,27 @@ export const authUserSchema = z.object({
 });
 export type AuthUser = z.infer<typeof authUserSchema>;
 
+const INVALID_WIDE_WICKET_TYPES = new Set([
+  "bowled",
+  "lbw",
+  "caught",
+  "hit_wicket",
+]);
+
+const INVALID_NOBALL_WICKET_TYPES = new Set([
+  "bowled",
+  "lbw",
+  "caught",
+  "stumped",
+]);
+
+const INVALID_BYE_WICKET_TYPES = new Set([
+  "bowled",
+  "lbw",
+  "caught",
+  "stumped",
+]);
+
 export const simulateBallOverrideSchema = z
   .object({
     runsBat: z.number().int().min(0).max(6).optional(),
@@ -48,6 +69,63 @@ export const simulateBallOverrideSchema = z
     nonStriker: z.string().trim().min(1).max(80).optional(),
     bowler: z.string().trim().min(1).max(80).optional(),
     commentary: z.string().trim().min(1).max(500).optional(),
+  })
+  .superRefine((data, ctx) => {
+    const extraType = data.extraType ?? null;
+    const runsBat = data.runsBat ?? 0;
+    const isWicket = data.isWicket ?? false;
+    const wicketType = data.wicketType?.trim().toLowerCase() ?? "";
+
+    if (extraType === "wide" && runsBat > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["runsBat"],
+        message: "Cannot score runs off the bat on a wide delivery.",
+      });
+    }
+    if (
+      extraType === "wide" &&
+      isWicket &&
+      wicketType &&
+      INVALID_WIDE_WICKET_TYPES.has(wicketType)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["wicketType"],
+        message: `Dismissal "${wicketType}" is invalid on a wide delivery.`,
+      });
+    }
+    if (
+      extraType === "noball" &&
+      isWicket &&
+      wicketType &&
+      INVALID_NOBALL_WICKET_TYPES.has(wicketType)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["wicketType"],
+        message: `Dismissal "${wicketType}" is invalid on a no-ball delivery.`,
+      });
+    }
+    if ((extraType === "bye" || extraType === "legbye") && runsBat > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["runsBat"],
+        message: `Cannot combine bat runs with "${extraType}".`,
+      });
+    }
+    if (
+      (extraType === "bye" || extraType === "legbye") &&
+      isWicket &&
+      wicketType &&
+      INVALID_BYE_WICKET_TYPES.has(wicketType)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["wicketType"],
+        message: `Dismissal "${wicketType}" is invalid on a "${extraType}" delivery.`,
+      });
+    }
   })
   .optional();
 export type SimulateBallOverride = z.infer<typeof simulateBallOverrideSchema>;

@@ -235,7 +235,7 @@ describe("Milestone 4: Predictions Engine & Cumulative Leaderboard", () => {
         request(app)
           .post("/api/matches/demo/predictions")
           .set("Authorization", `Bearer ${fan.token}`)
-          .send({ innings: 1, over: 3, bucket: "11+" as PredictionBucket }),
+          .send({ innings: 1, over: 2, bucket: "11+" as PredictionBucket }),
       ),
     );
 
@@ -251,7 +251,7 @@ describe("Milestone 4: Predictions Engine & Cumulative Leaderboard", () => {
     const alice = makeUser("Alice");
     const bob = makeUser("Bob");
 
-    // Cycle 1, Innings 1: both predict over 2 and over 4
+    // Cycle 1, Innings 1: both predict open over 2; distant over 4 is strictly rejected
     await request(app)
       .post("/api/matches/demo/predictions")
       .set("Authorization", `Bearer ${alice.token}`)
@@ -260,13 +260,14 @@ describe("Milestone 4: Predictions Engine & Cumulative Leaderboard", () => {
       .post("/api/matches/demo/predictions")
       .set("Authorization", `Bearer ${bob.token}`)
       .send({ innings: 1, over: 2, bucket: "0-5" });
-    await request(app)
+    const distantRes = await request(app)
       .post("/api/matches/demo/predictions")
       .set("Authorization", `Bearer ${alice.token}`)
       .send({ innings: 1, over: 4, bucket: "11+" });
+    expect(distantRes.status).toBe(409);
 
     // Early innings end during over 2 with 8 runs (partial over -> bucket "6-10").
-    // Alice: 10 pts exact; Bob: 3 pts adjacent; Alice's over 4 voided!
+    // Alice: 10 pts exact; Bob: 3 pts adjacent!
     settleOver({
       cycle: 1,
       innings: 1,
@@ -282,11 +283,7 @@ describe("Milestone 4: Predictions Engine & Cumulative Leaderboard", () => {
     const over2 = aliceMine.body.predictions.find(
       (p: PredictionRecord) => p.overNumber === 2,
     );
-    const over4 = aliceMine.body.predictions.find(
-      (p: PredictionRecord) => p.overNumber === 4,
-    );
     expect(over2.pointsAwarded).toBe(10);
-    expect(over4.isVoid).toBe(true);
 
     // Cycle 2 adds cumulative points on top of cycle 1.
     setMatchState({

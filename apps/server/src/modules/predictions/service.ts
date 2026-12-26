@@ -1,8 +1,7 @@
 import { and, asc, desc, eq, gt, isNull, sql } from "drizzle-orm";
-import {
-  scorePrediction,
-  type PredictionBucket,
-  type WsLeaderboardUpdateEvent,
+import type {
+  PredictionBucket,
+  WsLeaderboardUpdateEvent,
 } from "@krikbuzz/shared";
 import type { AppDatabase } from "../../db/index.js";
 import { matches, predictions, users } from "../../db/schema.js";
@@ -56,10 +55,9 @@ export interface MatchLockState {
 }
 
 /**
- * Pure prediction window resolver.
- * Accepts any unstarted future over in the current innings (`open.over <= over <= maxOvers`),
- * and during the final over of a cycle maps `{ innings: 1, over: 1 }` (and up to maxOvers)
- * to `cycle + 1`. Started/past or out-of-range overs throw PredictionConflictError (HTTP 409).
+ * Pure strict next-open-over prediction window resolver.
+ * Accepts ONLY the single next unstarted over (`match.openInnings`, `match.openOver`).
+ * Rejects past, in-progress, or distant future overs with PredictionConflictError.
  */
 export function resolvePredictionCycle(
   match: MatchLockState,
@@ -72,28 +70,12 @@ export function resolvePredictionCycle(
     );
   }
 
-  // Exact match on the currently open innings window.
-  if (reqInnings === match.openInnings && reqOver >= match.openOver) {
+  if (reqInnings === match.openInnings && reqOver === match.openOver) {
     return match.openCycle;
   }
 
-  // During innings 1, fans may also predict innings 2 overs ahead of time in the same cycle.
-  if (match.currentInnings === 1 && reqInnings === 2) {
-    return match.cycle;
-  }
-
-  // During the final over of a cycle (innings 2, over === maxOvers),
-  // allow predicting innings 1 overs for cycle + 1.
-  if (
-    match.currentInnings === 2 &&
-    match.currentOver === match.maxOvers &&
-    reqInnings === 1
-  ) {
-    return match.cycle + 1;
-  }
-
   throw new PredictionConflictError(
-    `Prediction window closed for innings ${reqInnings}, over ${reqOver}`,
+    `Predictions are only accepted for the next open over (Innings ${match.openInnings}, Over ${match.openOver})`,
   );
 }
 
@@ -289,9 +271,36 @@ export async function settleOverPredictionsInTx(
   voidedCount: number;
   event: WsLeaderboardUpdateEvent | null;
 }> {
-  const pending = await tx
-    .select()
-    .from(predictions)
+  const bucket =
+    params.actualRuns <= 5
+      ? "0-5"
+      : params.actualRuns <= 10
+        ? "6-10"
+        : "11+";
+
+  const adjacentBuckets =
+    bucket === "0-5"
+      ? ["6-10"]
+      : bucket === "6-10"
+        ? ["0-5", "11+"]
+        : ["6-10"];
+
+  // Single set-based SQL UPDATE using CASE so settling many predictions
+  // never stalls the ball write transaction with N round-trips.
+  const adjacentListSql = sql.join(
+    adjacentBuckets.map((b) => sql`${b}`),
+    sql`, `,
+  );
+
+  const scoredRows = await tx
+    .update(predictions)
+    .set({
+      pointsAwarded: sql<number>`CASE
+        WHEN ${predictions.bucket} = ${bucket} THEN 10
+        WHEN ${predictions.bucket} IN (${adjacentListSql}) THEN 3
+        ELSE 0
+      END`,
+    })
     .where(
       and(
         eq(predictions.matchId, params.matchId),
@@ -301,18 +310,10 @@ export async function settleOverPredictionsInTx(
         eq(predictions.isVoid, false),
         isNull(predictions.pointsAwarded),
       ),
-    );
+    )
+    .returning({ id: predictions.id });
 
-  for (const row of pending) {
-    const points = scorePrediction(
-      row.bucket as PredictionBucket,
-      params.actualRuns,
-    );
-    await tx
-      .update(predictions)
-      .set({ pointsAwarded: points })
-      .where(eq(predictions.id, row.id));
-  }
+  const scoredCount = scoredRows.length;
 
   let voidedCount = 0;
   if (params.inningsEnded) {
@@ -333,15 +334,8 @@ export async function settleOverPredictionsInTx(
     voidedCount = voided.length;
   }
 
-  const bucket =
-    params.actualRuns <= 5
-      ? "0-5"
-      : params.actualRuns <= 10
-        ? "6-10"
-        : "11+";
-
   const event: WsLeaderboardUpdateEvent | null =
-    pending.length > 0 || voidedCount > 0
+    scoredCount > 0 || voidedCount > 0
       ? {
           type: "leaderboard_update",
           matchId: params.matchId,
@@ -357,7 +351,7 @@ export async function settleOverPredictionsInTx(
       : null;
 
   return {
-    scoredCount: pending.length,
+    scoredCount,
     voidedCount,
     event,
   };

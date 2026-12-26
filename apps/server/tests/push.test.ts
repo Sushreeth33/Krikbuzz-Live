@@ -179,8 +179,18 @@ describe("Milestone 6: Wicket Web Push Routes & Throttling", () => {
     expect(first).toEqual({ sent: 1, throttled: 0, deleted: 1 });
     expect(byEndpoint.has("https://push.example.com/expired")).toBe(false);
 
-    // Within 2 minutes -> throttled
-    const t1 = new Date(t0.getTime() + 60_000);
+    // Duplicate same matchId:seq -> deduplicated
+    const dup = await broadcastWicketPush({
+      ball: makeWicketBall(5),
+      scoreLabel: "24/1 (0.5)",
+      sender,
+      store,
+      now: new Date(t0.getTime() + 1_000),
+    });
+    expect(dup).toEqual({ sent: 0, throttled: 1, deleted: 0 });
+
+    // Within 5s short guard -> throttled for different seq
+    const t1 = new Date(t0.getTime() + 2_000);
     const second = await broadcastWicketPush({
       ball: makeWicketBall(6),
       scoreLabel: "24/2 (1.0)",
@@ -190,7 +200,7 @@ describe("Milestone 6: Wicket Web Push Routes & Throttling", () => {
     });
     expect(second).toEqual({ sent: 0, throttled: 1, deleted: 0 });
 
-    // After 2 minutes -> sent again
+    // After 5s guard -> next wicket in 5-over demo IS sent!
     const t2 = new Date(t0.getTime() + PUSH_THROTTLE_MS + 1_000);
     const third = await broadcastWicketPush({
       ball: makeWicketBall(10),

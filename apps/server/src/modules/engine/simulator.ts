@@ -44,6 +44,10 @@ export interface BowlResult {
 export interface SimulatorHooks {
   onBallBroadcast?: (payload: {
     matchId: string;
+    teamA: string;
+    teamB: string;
+    target: number | null;
+    maxOvers: number;
     ball: BallRecord;
     scorecard: Scorecard;
     inningsEnded: boolean;
@@ -397,6 +401,10 @@ export function createSimulatorService(
         inningsEnded,
         cycleReset,
         reason: scorecard.completionReason,
+        teamA: match.teamA,
+        teamB: match.teamB,
+        target,
+        maxOvers,
       };
     });
 
@@ -419,6 +427,10 @@ export function createSimulatorService(
       try {
         hooks.onBallBroadcast({
           matchId,
+          teamA: result.teamA,
+          teamB: result.teamB,
+          target: result.target,
+          maxOvers: result.maxOvers,
           ball: result.ball,
           scorecard: result.scorecard,
           inningsEnded: result.inningsEnded,
@@ -431,7 +443,13 @@ export function createSimulatorService(
       }
     }
 
-    return result;
+    return {
+      ball: result.ball,
+      scorecard: result.scorecard,
+      inningsEnded: result.inningsEnded,
+      cycleReset: result.cycleReset,
+      reason: result.reason,
+    };
   }
 
   return { bowlNextDelivery };

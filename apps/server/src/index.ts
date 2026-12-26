@@ -208,6 +208,10 @@ async function startServer(): Promise<void> {
   const { bowlNextDelivery } = createSimulatorService(db, publishEvent, {
     onBallBroadcast: ({
       matchId,
+      teamA,
+      teamB,
+      target,
+      maxOvers,
       ball,
       scorecard,
       inningsEnded,
@@ -228,7 +232,9 @@ async function startServer(): Promise<void> {
         });
       }
 
-      if (ball.isWicket && advisoryLock.isLeader() && pushSender.enabled) {
+      // Dispatch wicket push on whichever instance records the wicket
+      // (including admin-bowled wickets on a standby instance).
+      if (ball.isWicket && pushSender.enabled) {
         void broadcastWicketPush({
           ball,
           scoreLabel: `${scorecard.totalRuns}/${scorecard.wickets} (${scorecard.overs})`,
@@ -243,15 +249,14 @@ async function startServer(): Promise<void> {
       }
 
       if (inningsEnded) {
-        const teamName =
-          ball.innings === 1 ? "Mumbai Mavericks" : "Bengaluru Strikers";
+        const teamName = ball.innings === 1 ? teamA : teamB;
         void generateAndPersistInningsSummary({
           matchId,
           cycle: ball.cycle,
           innings: ball.innings,
           teamName,
-          maxOvers: 5,
-          target: null,
+          maxOvers,
+          target: ball.innings === 2 ? target : null,
           inningsBalls: previousInningsBalls,
           store: summaryStore,
           gemini,

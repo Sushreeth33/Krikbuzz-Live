@@ -32,7 +32,6 @@ export function PredictTab(props: {
 }) {
   const {
     openWindow,
-    maxOvers,
     user,
     isOnline,
     myPredictions,
@@ -43,24 +42,13 @@ export function PredictTab(props: {
     onSubmitPrediction,
   } = props;
 
-  const [selectedOver, setSelectedOver] = useState<number>(openWindow?.over ?? 1);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     kind: "ok" | "err";
     text: string;
   } | null>(null);
 
-  const activeOver =
-    openWindow && selectedOver >= openWindow.over && selectedOver <= maxOvers
-      ? selectedOver
-      : openWindow?.over ?? 1;
-
-  const selectableOvers = openWindow
-    ? Array.from(
-        { length: Math.max(0, maxOvers - openWindow.over + 1) },
-        (_, i) => openWindow.over + i,
-      )
-    : [];
+  const activeOver = openWindow?.over ?? 1;
 
   const handlePick = async (bucket: PredictionBucket) => {
     if (!user) {
@@ -109,34 +97,10 @@ export function PredictTab(props: {
           </div>
           {openWindow && (
             <span className="shrink-0 rounded-full border border-[#2563A8]/30 bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-bold text-[#2563A8] tabular-nums">
-              C{openWindow.cycle} · Inn {openWindow.innings}
+              C{openWindow.cycle} · Inn {openWindow.innings} · Over {openWindow.over}
             </span>
           )}
         </div>
-
-        {openWindow && selectableOvers.length > 0 && (
-          <div
-            className="mt-3 flex flex-wrap gap-1.5"
-            role="group"
-            aria-label="Choose over"
-          >
-            {selectableOvers.map((ov) => (
-              <button
-                key={ov}
-                type="button"
-                onClick={() => setSelectedOver(ov)}
-                aria-pressed={activeOver === ov}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold tabular-nums transition focus:outline-none focus:ring-2 focus:ring-[#2563A8] ${
-                  activeOver === ov
-                    ? "bg-[#2563A8] text-white"
-                    : "border border-[#E5E7EB] bg-[#F3F4F6] text-[#0F172A] hover:border-[#2563A8]/50"
-                }`}
-              >
-                Over {ov}
-              </button>
-            ))}
-          </div>
-        )}
 
         <div className="mt-3 grid grid-cols-3 gap-2">
           {BUCKETS.map((b) => (

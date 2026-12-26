@@ -19,6 +19,7 @@ export interface GeminiJsonCallOptions {
   prompt: string;
   systemInstruction?: string;
   timeoutMs?: number;
+  skipCooldownOnTimeout?: boolean;
 }
 
 export interface GeminiJsonCallResult {
@@ -308,7 +309,11 @@ export function createGeminiClient(options: {
             reason: classified.message,
           };
         }
-        if (classified.cooldownMs > 0) {
+        const isTimeout = classified.code === "timeout";
+        if (
+          classified.cooldownMs > 0 &&
+          !(isTimeout && callOptions.skipCooldownOnTimeout)
+        ) {
           cooldownUntil.set(model, nowFn() + classified.cooldownMs);
         }
         if (nextModel) {

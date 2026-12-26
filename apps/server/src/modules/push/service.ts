@@ -4,7 +4,14 @@ import type { BallRecord } from "@krikbuzz/shared";
 import type { AppDatabase } from "../../db/index.js";
 import { pushSubscriptions } from "../../db/schema.js";
 
-export const PUSH_THROTTLE_MS = 2 * 60 * 1000;
+// Short dedupe/throttle guard so multiple wickets in a 5-over demo all notify without duplicates.
+export const PUSH_THROTTLE_MS = 5_000;
+const sentBallKeys = new Set<string>();
+const MAX_SENT_BALL_KEYS = 500;
+
+export function clearSentWicketPushKeys(): void {
+  sentBallKeys.clear();
+}
 
 export interface PushSubscriptionRecord {
   id: string;
@@ -176,8 +183,9 @@ export async function sendTestPushNotification(
 }
 
 /**
- * Leader-only wicket push broadcaster with 2-minute per-subscription throttle,
- * consistent notification tag, and automatic 404/410 endpoint cleanup.
+ * Wicket push broadcaster with per-ball deduplication (`matchId:seq`),
+ * short 5s per-subscription guard, consistent notification tag, and
+ * automatic 404/410 endpoint cleanup.
  */
 export async function broadcastWicketPush(params: {
   ball: BallRecord;
@@ -189,6 +197,16 @@ export async function broadcastWicketPush(params: {
   const { ball, scoreLabel, sender, store } = params;
   if (!sender.enabled || !ball.isWicket) {
     return { sent: 0, throttled: 0, deleted: 0 };
+  }
+
+  const dedupeKey = `${ball.matchId}:${ball.seq}`;
+  if (sentBallKeys.has(dedupeKey)) {
+    return { sent: 0, throttled: 1, deleted: 0 };
+  }
+  sentBallKeys.add(dedupeKey);
+  if (sentBallKeys.size > MAX_SENT_BALL_KEYS) {
+    const first = sentBallKeys.values().next().value;
+    if (first !== undefined) sentBallKeys.delete(first);
   }
 
   const now = params.now ?? new Date();

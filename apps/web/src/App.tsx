@@ -138,7 +138,7 @@ export default function App() {
     };
   }, []);
 
-  // Register PWA Service Worker with update prompt
+  // Register PWA Service Worker with update prompt + restore existing push subscription state
   useEffect(() => {
     if (!("serviceWorker" in navigator) || import.meta.env.DEV) return;
     navigator.serviceWorker
@@ -154,6 +154,12 @@ export default function App() {
             }
           });
         });
+        if ("PushManager" in window) {
+          reg.pushManager
+            .getSubscription()
+            .then((existing) => setPushSubscribed(Boolean(existing)))
+            .catch(() => {});
+        }
       })
       .catch(() => {
         // Ignore registration errors in unsupported environments.

@@ -235,7 +235,7 @@ export function buildTemplateCommentary(params: {
   }
   if (extraType === "noball") {
     const batNote = runsBat > 0 ? ` plus ${runsBat} off the bat` : "";
-    return `No-ball from ${bowler}! Free hit coming up${batNote}.`;
+    return `No-ball from ${bowler}! ${extras} extra${extras === 1 ? "" : "s"}${batNote}.`;
   }
   if (extraType === "bye") {
     return `${striker} misses, batters scamper ${extras} bye${extras === 1 ? "" : "s"}.`;

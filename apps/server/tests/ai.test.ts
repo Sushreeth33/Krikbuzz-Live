@@ -280,13 +280,13 @@ describe("Milestone 5: AI Commentary, 18-Intent Ask & Innings Summary", () => {
     expect(httpRes.body.answer).toContain("19/1");
   });
 
-  it("uses grounded Gemini AI fallback for open-ended cricket questions and falls back gracefully on failure", async () => {
-    const generateText = vi
+  it("classifies unmatched queries strictly via structured Gemini JSON (never free-text stats) and caches intent", async () => {
+    const generateJson = vi
       .fn()
       .mockResolvedValueOnce({
         ok: true,
         safetyBlocked: false,
-        text: "Arshdeep Sethi is the most economical bowler at 6.00 runs per over (0/1 in 0.1 overs).",
+        text: JSON.stringify({ intent: "best_bowler" }),
       })
       .mockResolvedValueOnce({
         ok: false,
@@ -294,39 +294,65 @@ describe("Milestone 5: AI Commentary, 18-Intent Ask & Innings Summary", () => {
         text: null,
         reason: "timeout",
       });
+    const generateText = vi.fn();
+
+    const cacheMap = new Map<string, { intent: string; player?: string; over?: number }>();
+    const intentCache = {
+      async get(h: string) {
+        return (cacheMap.get(h) as { intent: "best_bowler" } | undefined) ?? null;
+      },
+      async set(h: string, val: { intent: string; player?: string; over?: number }) {
+        cacheMap.set(h, val);
+      },
+    };
 
     const gemini: GeminiClient = {
       isConfigured: true,
-      generateJson: vi.fn(),
+      modelChain: ["gemini-3.5-flash-lite"],
+      generateJson,
       generateText,
     };
 
-    const okFallback = await answerMatchQuestion({
-      question: "Who is the most economical bowler right now?",
+    const classified = await answerMatchQuestion({
+      question: "Sabse achhi bowling kaun kar raha hai?",
       match: MATCH,
       inningsBalls: SAMPLE_BALLS,
       cycleBalls: SAMPLE_BALLS,
       gemini,
+      intentCache,
     });
-    expect(okFallback.source).toBe("gemini_fallback");
-    expect(okFallback.answer).toContain("Arshdeep Sethi");
-    expect(generateText).toHaveBeenCalledTimes(1);
-    const passedPrompt = generateText.mock.calls[0]![0].prompt as string;
-    expect(passedPrompt).toContain("winProbability");
-    expect(passedPrompt).toContain("secondInnings");
-    expect(passedPrompt).toContain("leaders");
+    expect(classified.source).toBe("gemini");
+    expect(classified.intent).toBe("best_bowler");
+    expect(classified.answer).toContain("Jasprit Desai");
+    expect(generateText).not.toHaveBeenCalled();
+    expect(cacheMap.size).toBe(1);
 
-    // On Gemini error/timeout, gracefully returns UNKNOWN_REFUSAL (no throw).
+    // Repeating same query hits intentCache without calling Gemini again
+    const cached = await answerMatchQuestion({
+      question: "Sabse achhi bowling kaun kar raha hai?",
+      match: MATCH,
+      inningsBalls: SAMPLE_BALLS,
+      cycleBalls: SAMPLE_BALLS,
+      gemini,
+      intentCache,
+    });
+    expect(cached.source).toBe("cache");
+    expect(cached.intent).toBe("best_bowler");
+    expect(generateJson).toHaveBeenCalledTimes(1);
+
+    // On Gemini error/timeout, gracefully returns UNKNOWN_REFUSAL (no throw, no free-text).
     const failedFallback = await answerMatchQuestion({
       question: "Who has the momentum right now?",
       match: MATCH,
       inningsBalls: SAMPLE_BALLS,
       cycleBalls: SAMPLE_BALLS,
       gemini,
+      intentCache,
     });
     expect(failedFallback.source).toBe("regex");
     expect(failedFallback.intent).toBe("unknown");
     expect(failedFallback.answer).toBe(UNKNOWN_REFUSAL);
+    expect(generateText).not.toHaveBeenCalled();
   });
 
   it("persists innings summaries idempotently and emits innings_summary without top-level seq", async () => {
