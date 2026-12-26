@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { WS_PATH } from "@krikbuzz/shared";
+import { WS_PATH, type CommentaryTranslations } from "@krikbuzz/shared";
 import type {
   BallRecord,
   ChatMessageRecord,
@@ -16,6 +16,7 @@ export interface MatchSocketHandlers {
     ballSeq: number,
     commentary: string,
     commentarySource: "ai" | "template",
+    commentaryTranslations?: CommentaryTranslations,
   ) => void;
   onChat?: (message: ChatMessageRecord) => void;
   onPredictionWindow?: (window: PredictionWindow) => void;
@@ -124,8 +125,16 @@ export function useMatchSocket(params: {
           const ballSeq = Number(frame.ballSeq);
           const commentary = String(frame.commentary ?? "");
           const source = frame.commentarySource === "ai" ? "ai" : "template";
+          const translations = frame.commentaryTranslations as
+            | CommentaryTranslations
+            | undefined;
           if (Number.isFinite(ballSeq) && commentary) {
-            handlersRef.current.onCommentaryUpdate?.(ballSeq, commentary, source);
+            handlersRef.current.onCommentaryUpdate?.(
+              ballSeq,
+              commentary,
+              source,
+              translations,
+            );
           }
           return;
         }

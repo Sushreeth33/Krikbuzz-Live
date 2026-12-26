@@ -71,6 +71,12 @@ export const ballRecordSchema = z.object({
   bowler: z.string(),
   commentary: z.string(),
   commentarySource: commentarySourceSchema,
+  commentaryTranslations: z
+    .object({
+      hi: z.string().optional(),
+      te: z.string().optional(),
+    })
+    .optional(),
   createdAt: z.string(),
 });
 export type BallRecord = z.infer<typeof ballRecordSchema>;
@@ -136,6 +142,8 @@ export type SquadPlayer = z.infer<typeof squadPlayerSchema>;
 export interface MatchSquads {
   teamA: SquadPlayer[];
   teamB: SquadPlayer[];
+  benchA?: SquadPlayer[];
+  benchB?: SquadPlayer[];
 }
 
 export interface FirstInningsScore {

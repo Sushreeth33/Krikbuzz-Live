@@ -46,7 +46,7 @@ export function WinPredictorCard(props: {
 
       <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs tabular-nums">
         <div className="flex items-baseline gap-1.5">
-          <span className="font-extrabold text-[#1D4ED8]">{codeA}</span>
+          <span className="font-extrabold text-[#2563A8]">{codeA}</span>
           <span className="text-sm font-extrabold text-[#0F172A]">
             {prob.team1Pct}%
           </span>
@@ -56,7 +56,7 @@ export function WinPredictorCard(props: {
           <span className="text-sm font-extrabold text-[#0F172A]">
             {prob.team2Pct}%
           </span>
-          <span className="font-extrabold text-[#DC2626]">{codeB}</span>
+          <span className="font-extrabold text-[#B93A46]">{codeB}</span>
         </div>
       </div>
 
@@ -66,11 +66,11 @@ export function WinPredictorCard(props: {
         className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200"
       >
         <div
-          className="h-full bg-[#1D4ED8] transition-all duration-500 ease-out"
+          className="h-full bg-[#3B6EB5] transition-all duration-500 ease-out"
           style={{ width: `${prob.team1Pct}%` }}
         />
         <div
-          className="h-full bg-[#DC2626] transition-all duration-500 ease-out"
+          className="h-full bg-[#C96B73] transition-all duration-500 ease-out"
           style={{ width: `${prob.team2Pct}%` }}
         />
       </div>

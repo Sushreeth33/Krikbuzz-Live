@@ -6,8 +6,14 @@ import {
 } from "@krikbuzz/shared";
 
 function pillClassForGroupedBall(ball: GroupedOverBall): string {
+  const sizeCls = ball.label.length >= 3 ? " whitespace-nowrap text-[10px]!" : "";
   if (ball.isWicket) return "kb-ball kb-ball-wicket";
-  if (ball.extraType !== null) return "kb-ball kb-ball-extra";
+  if (ball.extraType === "wide" || ball.extraType === "noball") {
+    return `kb-ball kb-ball-extra${sizeCls}`;
+  }
+  if (ball.extraType === "bye" || ball.extraType === "legbye") {
+    return `kb-ball kb-ball-run${sizeCls}`;
+  }
   if (ball.runsBat === 6) return "kb-ball kb-ball-six";
   if (ball.runsBat === 4) return "kb-ball kb-ball-four";
   if (ball.runsBat === 0) return "kb-ball kb-ball-dot";
@@ -76,7 +82,7 @@ export function OverByOverStrip(props: {
                     <span
                       key={b.seq ?? `${over.overNumber}-${bi}`}
                       title={`Over ${over.overNumber - 1}.${b.ballInOver}`}
-                      className={`${pillClassForGroupedBall(b)} h-7! min-w-7! px-1.5! text-[11px]!`}
+                      className={`${pillClassForGroupedBall(b)} h-7! min-w-7! px-1.5!`}
                     >
                       {b.label}
                     </span>

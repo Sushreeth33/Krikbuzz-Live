@@ -117,8 +117,8 @@ export function AskTab(props: {
       <div>
         <h2 className="text-sm font-bold text-[#0F172A]">Ask the Match</h2>
         <p className="text-xs text-[#64748B]">
-          Zero-hallucination Q&amp;A: every stat is computed live from the
-          scorecard (18 supported intents).
+          Ask anything about this match — instant stats lookup with grounded AI
+          analysis.
         </p>
       </div>
 
@@ -130,7 +130,7 @@ export function AskTab(props: {
             type="button"
             disabled={busy || !isOnline}
             onClick={() => void submitQuestion(chip)}
-            className="rounded-full border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-1 text-[11px] font-semibold text-[#0F172A] transition hover:border-[#1D4ED8] hover:bg-[#EFF6FF] hover:text-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:opacity-50"
+            className="rounded-full border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-1 text-[11px] font-semibold text-[#0F172A] transition hover:border-[#2563A8] hover:bg-[#EFF6FF] hover:text-[#2563A8] focus:outline-none focus:ring-2 focus:ring-[#2563A8] disabled:opacity-50"
           >
             {chip}
           </button>
@@ -154,7 +154,7 @@ export function AskTab(props: {
                 ? "Offline — reconnect to ask live stats"
                 : "Ask about runs, wickets, overs, extras..."
             }
-            className="min-w-0 flex-1 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 disabled:opacity-50"
+            className="min-w-0 flex-1 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:border-[#2563A8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563A8]/25 disabled:opacity-50"
           />
 
           {/* Bonus 3: Voice Ask (en-IN) — hidden automatically when unsupported */}
@@ -165,10 +165,10 @@ export function AskTab(props: {
               disabled={!isOnline}
               aria-label={listening ? "Stop voice input" : "Voice Ask (en-IN)"}
               title={listening ? "Stop listening" : "Speak question (en-IN)"}
-              className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] ${
+              className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#2563A8] ${
                 listening
-                  ? "border-[#DC2626] bg-red-50 text-[#DC2626]"
-                  : "border-[#E5E7EB] bg-[#F8FAFC] text-[#0F172A] hover:border-[#1D4ED8]"
+                  ? "border-[#B93A46] bg-red-50 text-[#B93A46]"
+                  : "border-[#E5E7EB] bg-[#F8FAFC] text-[#0F172A] hover:border-[#2563A8]"
               }`}
             >
               {listening ? "Stop" : "Mic"}
@@ -178,7 +178,7 @@ export function AskTab(props: {
           <button
             type="submit"
             disabled={busy || !isOnline || !question.trim()}
-            className="shrink-0 rounded-xl bg-[#1D4ED8] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:opacity-50"
+            className="shrink-0 rounded-xl bg-[#2563A8] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1E4E8C] focus:outline-none focus:ring-2 focus:ring-[#2563A8] disabled:opacity-50"
           >
             {busy ? "..." : "Ask"}
           </button>
@@ -187,7 +187,7 @@ export function AskTab(props: {
         {error && (
           <p
             role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-[#DC2626]"
+            className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-[#B93A46]"
           >
             {error}
           </p>
@@ -207,7 +207,7 @@ export function AskTab(props: {
               className="rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-3"
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-bold text-[#1D4ED8]">
+                <p className="text-xs font-bold text-[#2563A8]">
                   {item.question}
                 </p>
                 <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#64748B] ring-1 ring-[#E5E7EB]">

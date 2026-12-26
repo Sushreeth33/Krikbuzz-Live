@@ -24,6 +24,7 @@ export interface AskDataProvider {
   getMatchAndInningsBalls(matchId: string): Promise<{
     match: MatchRecord;
     inningsBalls: BallRecord[];
+    cycleBalls?: BallRecord[];
   } | null>;
 }
 
@@ -44,7 +45,6 @@ export function createPgAskDataProvider(db: AppDatabase): AskDataProvider {
           and(
             eq(balls.matchId, matchId),
             eq(balls.cycle, row.cycle),
-            eq(balls.innings, row.currentInnings),
           ),
         )
         .orderBy(asc(balls.seq));
@@ -66,14 +66,17 @@ export function createPgAskDataProvider(db: AppDatabase): AskDataProvider {
         openOver: row.openOver,
       };
 
-      const inningsBalls: BallRecord[] = ballRows.map((b) =>
+      const cycleBalls: BallRecord[] = ballRows.map((b) =>
         mapBallRow({
           ...b,
           extraType: (b.extraType as ExtraType | null) ?? null,
         }),
       );
+      const inningsBalls = cycleBalls.filter(
+        (b) => b.innings === match.currentInnings,
+      );
 
-      return { match, inningsBalls };
+      return { match, inningsBalls, cycleBalls };
     },
   };
 }
@@ -133,6 +136,7 @@ export function createAiRouter(deps: {
         question: parsed.data.question,
         match: data.match,
         inningsBalls: data.inningsBalls,
+        cycleBalls: data.cycleBalls,
         gemini: deps.gemini,
         intentCache: deps.intentCache,
       });

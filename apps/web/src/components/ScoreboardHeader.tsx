@@ -1,5 +1,59 @@
-import type { AuthUser, MatchSnapshot, SocketStatus } from "../types";
-import { getTeamMonogramClass, getTeamShortCode } from "../utils/ballStyle";
+import type { AuthUser, BallRecord, MatchSnapshot, SocketStatus } from "../types";
+import { getBallPill, getTeamMonogramClass, getTeamShortCode } from "../utils/ballStyle";
+
+function getHeroTileStyle(ball: BallRecord | null): {
+  label: string;
+  className: string;
+} {
+  if (!ball) {
+    return {
+      label: "T5",
+      className:
+        "border-[#E5E7EB] bg-[#F8FAFC] text-[#0F294A] dark:border-[#334155] dark:bg-[#1E293B] dark:text-slate-100",
+    };
+  }
+  const pill = getBallPill(ball);
+  if (ball.isWicket) {
+    return {
+      label: pill.label,
+      className:
+        "border-rose-200 bg-[#FFF1F2] text-[#B93A46] dark:border-rose-500/40 dark:bg-rose-950/60 dark:text-rose-300",
+    };
+  }
+  if (ball.extraType === "wide" || ball.extraType === "noball") {
+    return {
+      label: pill.label,
+      className:
+        "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-300",
+    };
+  }
+  if (ball.extraType === "bye" || ball.extraType === "legbye") {
+    return {
+      label: pill.label,
+      className:
+        "border-slate-200 bg-[#F1F5F9] text-[#0F172A] dark:border-[#334155] dark:bg-[#1E293B] dark:text-slate-100",
+    };
+  }
+  if (ball.runsBat === 6) {
+    return {
+      label: "6",
+      className:
+        "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-950/55 dark:text-emerald-300",
+    };
+  }
+  if (ball.runsBat === 4) {
+    return {
+      label: "4",
+      className:
+        "border-blue-200 bg-[#EFF6FF] text-[#1E4E8C] dark:border-sky-500/40 dark:bg-sky-950/55 dark:text-sky-300",
+    };
+  }
+  return {
+    label: pill.label,
+    className:
+      "border-slate-200 bg-[#F1F5F9] text-[#0F172A] dark:border-[#334155] dark:bg-[#1E293B] dark:text-slate-100",
+  };
+}
 
 export function ScoreboardHeader(props: {
   matchId: string;
@@ -16,7 +70,11 @@ export function ScoreboardHeader(props: {
   pushBusy: boolean;
   pushEnabled: boolean;
   onTogglePush: () => void;
+  demoPaused: boolean;
   liveAnnouncement: string;
+  latestBall: BallRecord | null;
+  theme: "light" | "dark";
+  onToggleTheme: () => void;
 }) {
   const {
     matchId,
@@ -33,7 +91,11 @@ export function ScoreboardHeader(props: {
     pushBusy,
     pushEnabled,
     onTogglePush,
+    demoPaused,
     liveAnnouncement,
+    latestBall,
+    theme,
+    onToggleTheme,
   } = props;
 
   const statusConfig: Record<
@@ -42,8 +104,8 @@ export function ScoreboardHeader(props: {
   > = {
     connected: {
       label: "LIVE",
-      dot: "bg-[#DC2626] animate-pulse",
-      cls: "border-red-200 bg-red-50 text-[#DC2626]",
+      dot: "bg-[#B93A46] animate-pulse",
+      cls: "border-red-200 bg-red-50 text-[#B93A46]",
     },
     connecting: {
       label: "CONNECTING",
@@ -62,12 +124,18 @@ export function ScoreboardHeader(props: {
     },
     error: {
       label: "ERROR",
-      dot: "bg-[#DC2626]",
-      cls: "border-red-200 bg-red-50 text-[#DC2626]",
+      dot: "bg-[#B93A46]",
+      cls: "border-red-200 bg-red-50 text-[#B93A46]",
     },
   };
 
-  const badge = statusConfig[isOnline ? socketStatus : "offline"];
+  const badge = demoPaused
+    ? {
+        label: "PAUSED",
+        dot: "bg-amber-500",
+        cls: "border-amber-200 bg-amber-50 text-amber-800",
+      }
+    : statusConfig[isOnline ? socketStatus : "offline"];
   const sc = snapshot?.scorecard;
   const match = snapshot?.match;
 
@@ -84,22 +152,33 @@ export function ScoreboardHeader(props: {
   const ballsRemaining =
     match && sc ? Math.max(0, match.maxOvers * 6 - sc.legalBalls) : 0;
 
+  let inningsLabel = "";
   let statusLine = "";
   if (match && sc) {
     if (sc.isComplete && sc.target !== null) {
+      inningsLabel = "Match Complete";
       if (sc.totalRuns >= sc.target) {
-        statusLine = `${battingCode} won by ${Math.max(1, 10 - sc.wickets)} wickets`;
+        statusLine = `${battingCode} won by ${Math.max(1, 10 - sc.wickets)} wkts`;
+      } else if (sc.totalRuns === sc.target - 1) {
+        statusLine = "Match tied";
       } else {
         const margin = Math.max(0, sc.target - 1 - sc.totalRuns);
         statusLine = `${teamACode} won by ${margin} run${margin === 1 ? "" : "s"}`;
       }
     } else if (sc.target !== null) {
-      const rrr = sc.requiredRunRate !== null ? ` · RRR ${sc.requiredRunRate.toFixed(2)}` : "";
-      statusLine = `${battingCode} need ${sc.runsNeeded ?? 0} runs in ${ballsRemaining} ball${ballsRemaining === 1 ? "" : "s"} · CRR ${sc.runRate.toFixed(2)}${rrr}`;
+      inningsLabel = "2nd Innings";
+      const rrr =
+        sc.requiredRunRate !== null ? ` · RRR ${sc.requiredRunRate.toFixed(2)}` : "";
+      statusLine = `${battingCode} need ${sc.runsNeeded ?? 0} off ${ballsRemaining}${rrr}`;
     } else {
-      statusLine = `1st Innings · CRR ${sc.runRate.toFixed(2)}`;
+      inningsLabel = "1st Innings";
+      statusLine = `CRR ${sc.runRate.toFixed(2)}`;
     }
   }
+
+  const heroTile = getHeroTileStyle(latestBall);
+  const team1IsBatting = Boolean(match && sc && !isSecondInnings && !sc.isComplete);
+  const team2IsBatting = Boolean(match && sc && isSecondInnings && !sc.isComplete);
 
   return (
     <div className="bg-white">
@@ -124,7 +203,7 @@ export function ScoreboardHeader(props: {
 
       {/* Compact Top Utility Bar */}
       <div className="border-b border-[#0B1F3A] bg-[#0F294A] text-white">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2.5 lg:px-6">
           <div className="flex items-center gap-2.5">
             <div className="flex items-center gap-2">
               <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white text-xs font-extrabold text-[#0F294A] shadow-xs">
@@ -173,6 +252,54 @@ export function ScoreboardHeader(props: {
               {instanceId}
             </span>
 
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={
+                theme === "dark"
+                  ? "Switch to light mode"
+                  : "Switch to dark mode"
+              }
+              title={theme === "dark" ? "Light mode" : "Dark mode"}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/35 bg-[#163A6B] text-white transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white/80"
+            >
+              {theme === "dark" ? (
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2" />
+                  <path d="M12 20v2" />
+                  <path d="m4.93 4.93 1.41 1.41" />
+                  <path d="m17.66 17.66 1.41 1.41" />
+                  <path d="M2 12h2" />
+                  <path d="M20 12h2" />
+                  <path d="m6.34 17.66-1.41 1.41" />
+                  <path d="m19.07 4.93-1.41 1.41" />
+                </svg>
+              ) : (
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+                </svg>
+              )}
+            </button>
+
             {pushEnabled && (
               <button
                 type="button"
@@ -215,7 +342,7 @@ export function ScoreboardHeader(props: {
         </div>
 
         {/* Mobile Match Switcher Row */}
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 border-t border-white/15 px-4 py-1.5 sm:hidden">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 border-t border-white/15 px-4 py-1.5 sm:hidden lg:px-6">
           <div className="flex gap-1" role="group" aria-label="Select match">
             {(["demo", "sandbox"] as const).map((id) => (
               <button
@@ -239,78 +366,204 @@ export function ScoreboardHeader(props: {
         </div>
       </div>
 
-      {/* Hero Score Card */}
+      {/* Symmetrical 3-Column Match Hero Banner */}
       <div className="border-b border-[#E5E7EB] bg-white">
-        <div className="mx-auto max-w-3xl px-4 py-4">
+        <div className="mx-auto max-w-6xl px-3 py-2.5 sm:px-4 sm:py-3 lg:px-6 lg:py-3.5">
           {sc && match ? (
-            <div className="space-y-2.5">
-              {/* Fixture Row */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2 text-sm font-bold text-[#0F172A]">
-                  <span
-                    className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold ${getTeamMonogramClass("a")}`}
-                  >
-                    {teamACode}
-                  </span>
-                  <span className="truncate">{match.teamA}</span>
-                  <span className="text-xs font-medium text-[#64748B]">vs</span>
-                  <span
-                    className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold ${getTeamMonogramClass("b")}`}
-                  >
-                    {teamBCode}
-                  </span>
-                  <span className="truncate">{match.teamB}</span>
-                </div>
-
-                <span className="shrink-0 rounded-full border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-0.5 text-[11px] font-semibold text-[#64748B] tabular-nums">
+            <div className="space-y-1.5 sm:space-y-2">
+              {/* Compact Full-Width Top Meta Strip */}
+              <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-[#64748B] sm:text-[11px]">
+                <span className="truncate tabular-nums">
                   T5 · {match.maxOvers} Overs · Cycle #{match.cycle}
                 </span>
-              </div>
 
-              {/* Primary Score Row with Unmistakable Batting Indicator */}
-              <div className="flex flex-col gap-1">
-                {isSecondInnings && (
-                  <div className="flex items-center gap-2 text-xs font-medium text-[#64748B] tabular-nums">
-                    <span className="font-semibold text-slate-600">
-                      {teamACode}
-                    </span>
-                    {snapshot?.firstInningsScore ? (
-                      <span>
-                        {snapshot.firstInningsScore.totalRuns}/
-                        {snapshot.firstInningsScore.wickets} (
-                        {snapshot.firstInningsScore.overs} ov)
-                      </span>
-                    ) : sc.target !== null ? (
-                      <span>
-                        {sc.target - 1} ({match.maxOvers}.0 ov)
-                      </span>
-                    ) : null}
-                  </div>
+                {snapshot?.venue && (
+                  <span className="truncate text-right text-[#64748B]">
+                    {snapshot.venue}
+                  </span>
                 )}
-
-                <div className="flex flex-wrap items-baseline gap-2.5">
-                  <span className="text-lg font-extrabold tracking-tight text-[#0F172A]">
-                    {battingCode}
-                  </span>
-                  <span className="text-3xl font-extrabold tracking-tight text-[#0F172A] tabular-nums sm:text-4xl">
-                    {sc.totalRuns}/{sc.wickets}
-                  </span>
-                  <span className="text-sm font-semibold text-[#64748B] tabular-nums sm:text-base">
-                    ({sc.overs} ov)
-                  </span>
-                </div>
               </div>
 
-              {/* Status Line */}
-              <p className="text-xs font-semibold text-[#1D4ED8] tabular-nums sm:text-sm">
-                {statusLine}
-              </p>
+              {/* 3-Column Symmetrical Scoreboard Grid */}
+              <div className="grid grid-cols-3 items-start gap-2 sm:gap-4">
+                {/* Left Column: Team 1 (Batting First) */}
+                {(() => {
+                  const matchComplete = Boolean(sc.isComplete && sc.target !== null);
+                  const team1Strong = matchComplete || team1IsBatting;
+                  const team1NameCls = team1Strong
+                    ? "font-bold text-[#0F172A] dark:text-[#F8FAFC]"
+                    : "font-bold text-[#475569] dark:text-[#94A3B8]";
+                  const team1ScoreCls = team1Strong
+                    ? "font-extrabold text-[#0F172A] dark:text-[#F8FAFC]"
+                    : "font-extrabold text-[#475569] dark:text-[#94A3B8]";
+                  return (
+                    <div className="min-w-0 py-1 text-left">
+                      <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
+                        <span
+                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold sm:h-8 sm:w-8 sm:text-xs ${getTeamMonogramClass("a")}`}
+                        >
+                          {teamACode}
+                        </span>
+                        <span
+                          className={`truncate text-xs sm:hidden ${team1NameCls}`}
+                        >
+                          {teamACode}
+                        </span>
+                        <span
+                          className={`hidden truncate text-sm sm:inline lg:text-base ${team1NameCls}`}
+                        >
+                          {match.teamA}
+                        </span>
+                        {team1IsBatting && (
+                          <span
+                            aria-label="Currently batting"
+                            className="inline-flex shrink-0 items-center justify-center rounded-full border border-[#BFDBFE]/80 bg-[#EFF6FF] px-2 py-1 dark:border-[#38BDF8]/30 dark:bg-[#38BDF8]/15"
+                          >
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB] dark:bg-[#38BDF8]" />
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-1 tabular-nums sm:mt-1.5">
+                        {!isSecondInnings ? (
+                          <div className="flex flex-wrap items-baseline gap-x-1.5">
+                            <span
+                              className={`text-lg tracking-tight sm:text-2xl lg:text-3xl ${team1ScoreCls}`}
+                            >
+                              {sc.totalRuns}/{sc.wickets}
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#64748B] sm:text-xs">
+                              ({sc.overs})
+                            </span>
+                          </div>
+                        ) : snapshot?.firstInningsScore ? (
+                          <div className="flex flex-wrap items-baseline gap-x-1.5">
+                            <span
+                              className={`text-lg tracking-tight sm:text-2xl lg:text-3xl ${team1ScoreCls}`}
+                            >
+                              {snapshot.firstInningsScore.totalRuns}/
+                              {snapshot.firstInningsScore.wickets}
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#64748B] sm:text-xs">
+                              ({snapshot.firstInningsScore.overs})
+                            </span>
+                          </div>
+                        ) : sc.target !== null ? (
+                          <div className="flex flex-wrap items-baseline gap-x-1.5">
+                            <span
+                              className={`text-lg tracking-tight sm:text-2xl lg:text-3xl ${team1ScoreCls}`}
+                            >
+                              {sc.target - 1}
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#64748B] sm:text-xs">
+                              ({match.maxOvers}.0)
+                            </span>
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Center Column: Last-Ball Outcome Tile + Match State */}
+                <div className="flex min-w-0 flex-col items-center justify-center py-1 text-center">
+                  <div
+                    aria-label={
+                      latestBall ? `Last ball: ${heroTile.label}` : "Match ready"
+                    }
+                    className={`flex h-11 min-w-[3.25rem] items-center justify-center whitespace-nowrap rounded-2xl border px-3 font-extrabold tracking-tight shadow-xs transition-colors tabular-nums sm:h-12 sm:min-w-[4rem] ${
+                      heroTile.label.length >= 4
+                        ? "text-xs sm:text-sm"
+                        : heroTile.label.length === 3
+                          ? "text-sm sm:text-base"
+                          : "text-base sm:text-xl"
+                    } ${heroTile.className}`}
+                  >
+                    {heroTile.label}
+                  </div>
+                  <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#64748B] sm:text-[11px]">
+                    {inningsLabel}
+                  </p>
+                  <p className="mt-0.5 max-w-full truncate text-[10px] font-semibold text-[#2563A8] tabular-nums sm:text-xs">
+                    {statusLine}
+                  </p>
+                </div>
+
+                {/* Right Column: Team 2 (Batting Second, Right-Aligned) */}
+                {(() => {
+                  const matchComplete = Boolean(sc.isComplete && sc.target !== null);
+                  const team2Strong = matchComplete || team2IsBatting;
+                  const team2NameCls = team2Strong
+                    ? "font-bold text-[#0F172A] dark:text-[#F8FAFC]"
+                    : "font-bold text-[#475569] dark:text-[#94A3B8]";
+                  const team2ScoreCls = team2Strong
+                    ? "font-extrabold text-[#0F172A] dark:text-[#F8FAFC]"
+                    : "font-extrabold text-[#475569] dark:text-[#94A3B8]";
+                  return (
+                    <div className="min-w-0 py-1 text-right">
+                      <div className="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2">
+                        {team2IsBatting && (
+                          <span
+                            aria-label="Currently batting"
+                            className="inline-flex shrink-0 items-center justify-center rounded-full border border-[#BFDBFE]/80 bg-[#EFF6FF] px-2 py-1 dark:border-[#38BDF8]/30 dark:bg-[#38BDF8]/15"
+                          >
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB] dark:bg-[#38BDF8]" />
+                          </span>
+                        )}
+                        <span
+                          className={`truncate text-xs sm:hidden ${team2NameCls}`}
+                        >
+                          {teamBCode}
+                        </span>
+                        <span
+                          className={`hidden truncate text-sm sm:inline lg:text-base ${team2NameCls}`}
+                        >
+                          {match.teamB}
+                        </span>
+                        <span
+                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold sm:h-8 sm:w-8 sm:text-xs ${getTeamMonogramClass("b")}`}
+                        >
+                          {teamBCode}
+                        </span>
+                      </div>
+
+                      <div className="mt-1 tabular-nums sm:mt-1.5">
+                        {isSecondInnings ? (
+                          <div className="flex flex-wrap items-baseline justify-end gap-x-1.5">
+                            <span
+                              className={`text-lg tracking-tight sm:text-2xl lg:text-3xl ${team2ScoreCls}`}
+                            >
+                              {sc.totalRuns}/{sc.wickets}
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#64748B] sm:text-xs">
+                              ({sc.overs})
+                            </span>
+                          </div>
+                        ) : (
+                          <p className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8] sm:text-sm">
+                            Yet to bat
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
             </div>
           ) : (
-            <div className="space-y-2.5">
-              <div className="h-5 w-2/3 animate-pulse rounded bg-slate-200" />
-              <div className="h-10 w-1/2 animate-pulse rounded bg-slate-200" />
-              <div className="h-4 w-3/4 animate-pulse rounded bg-slate-100" />
+            <div className="grid grid-cols-3 items-center gap-4 py-2">
+              <div className="space-y-2">
+                <div className="h-5 w-2/3 animate-pulse rounded bg-slate-200" />
+                <div className="h-8 w-1/2 animate-pulse rounded bg-slate-200" />
+              </div>
+              <div className="flex flex-col items-center gap-2">
+                <div className="h-12 w-16 animate-pulse rounded-2xl bg-slate-200" />
+                <div className="h-3 w-20 animate-pulse rounded bg-slate-100" />
+              </div>
+              <div className="flex flex-col items-end space-y-2">
+                <div className="h-5 w-2/3 animate-pulse rounded bg-slate-200" />
+                <div className="h-8 w-1/2 animate-pulse rounded bg-slate-200" />
+              </div>
             </div>
           )}
         </div>

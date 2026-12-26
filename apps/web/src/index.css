@@ -1,17 +1,37 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --kb-bg: #f3f4f6;
   --kb-surface: #ffffff;
+  --kb-surface-muted: #f8fafc;
   --kb-border: #e5e7eb;
   --kb-navy: #0f294a;
   --kb-navy-hover: #163a6b;
-  --kb-accent: #1d4ed8;
-  --kb-accent-hover: #1e40af;
+  --kb-accent: #2563a8;
+  --kb-accent-hover: #1e4e8c;
   --kb-accent-soft: #eff6ff;
   --kb-text: #0f172a;
   --kb-muted: #64748b;
-  --kb-red: #dc2626;
+  --kb-red: #b93a46;
+  --kb-red-soft: #fff1f2;
+}
+
+.dark {
+  --kb-bg: #0b1120;
+  --kb-surface: #151f32;
+  --kb-surface-muted: #1e293b;
+  --kb-border: #243247;
+  --kb-navy: #0b1628;
+  --kb-navy-hover: #16243d;
+  --kb-accent: #60a5fa;
+  --kb-accent-hover: #38bdf8;
+  --kb-accent-soft: #1b2c4a;
+  --kb-text: #f1f5f9;
+  --kb-muted: #94a3b8;
+  --kb-red: #fb7185;
+  --kb-red-soft: #311a24;
+  color-scheme: dark;
 }
 
 @layer base {
@@ -25,7 +45,7 @@
   }
 }
 
-/* Reusable white-first surface card */
+/* Reusable surface card */
 .kb-card {
   background-color: var(--kb-surface);
   border: 1px solid var(--kb-border);
@@ -33,7 +53,11 @@
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
-/* Reusable ball outcome pills (shared across Live, Scorecard, Header & future tasks) */
+.dark .kb-card {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* Reusable ball outcome pills (calm broadcast palette) */
 .kb-ball {
   display: inline-flex;
   align-items: center;
@@ -49,17 +73,17 @@
 }
 
 .kb-ball-four {
-  background-color: #2563eb;
+  background-color: #3b6eb5;
   color: #ffffff;
 }
 
 .kb-ball-six {
-  background-color: #009270;
+  background-color: #0d8a6f;
   color: #ffffff;
 }
 
 .kb-ball-wicket {
-  background-color: #dc2626;
+  background-color: #c2414b;
   color: #ffffff;
 }
 
@@ -69,16 +93,153 @@
   border: 1px solid #cbd5e1;
 }
 
+.dark .kb-ball-dot {
+  background-color: #1e293b;
+  color: #94a3b8;
+  border-color: #334155;
+}
+
 .kb-ball-run {
   background-color: #f1f5f9;
   color: #0f172a;
   border: 1px solid #e2e8f0;
 }
 
+.dark .kb-ball-run {
+  background-color: #243247;
+  color: #f1f5f9;
+  border-color: #334155;
+}
+
 .kb-ball-extra {
   background-color: #fef3c7;
   color: #92400e;
   border: 1px solid #fcd34d;
+}
+
+.dark .kb-ball-extra {
+  background-color: #3b2f16;
+  color: #fde68a;
+  border-color: #785a1c;
+}
+
+/* Dark Mode slate-navy palette overrides for shared Tailwind utility classes */
+.dark body,
+.dark .bg-\[\#F3F4F6\] {
+  background-color: #0b1120;
+  color: #f1f5f9;
+}
+
+.dark .bg-white,
+.dark .bg-white\/95 {
+  background-color: #151f32;
+}
+
+.dark .bg-\[\#F8FAFC\],
+.dark .bg-\[\#F8FAFC\]\/50,
+.dark .bg-\[\#F1F5F9\],
+.dark .bg-slate-50,
+.dark .bg-slate-100 {
+  background-color: #1e293b;
+}
+
+.dark .bg-\[\#EFF6FF\],
+.dark .bg-\[\#EFF6FF\]\/70,
+.dark .bg-\[\#EFF6FF\]\/60 {
+  background-color: #1b2c4a;
+}
+
+.dark .bg-\[\#FFF1F2\],
+.dark .bg-\[\#FFF1F2\]\/75,
+.dark .bg-\[\#FFF1F2\]\/45,
+.dark .bg-red-50,
+.dark .bg-red-50\/50 {
+  background-color: #311a24;
+}
+
+.dark .bg-amber-50,
+.dark .bg-amber-50\/70 {
+  background-color: #2b2415;
+}
+
+.dark .border-\[\#E5E7EB\],
+.dark .border-slate-100,
+.dark .border-slate-200,
+.dark .border-\[\#CBD5E1\] {
+  border-color: #243247;
+}
+
+.dark .border-rose-200,
+.dark .border-rose-300,
+.dark .border-red-200 {
+  border-color: #5c2734;
+}
+
+.dark .border-amber-200,
+.dark .border-amber-300 {
+  border-color: #5c4920;
+}
+
+.dark .divide-\[\#E5E7EB\] > :not(:first-child),
+.dark .divide-\[\#E5E7EB\]\/70 > :not(:first-child),
+.dark .divide-slate-100 > :not(:first-child) {
+  border-color: #243247;
+}
+
+.dark .text-\[\#0F172A\],
+.dark .text-slate-900,
+.dark .text-slate-800 {
+  color: #f1f5f9;
+}
+
+.dark .text-slate-700,
+.dark .text-slate-600 {
+  color: #cbd5e1;
+}
+
+.dark .text-\[\#64748B\],
+.dark .text-slate-500,
+.dark .text-slate-400 {
+  color: #94a3b8;
+}
+
+.dark .text-\[\#0F294A\] {
+  color: #e2e8f0;
+}
+
+.dark .text-\[\#2563A8\],
+.dark .text-\[\#1E4E8C\] {
+  color: #60a5fa;
+}
+
+.dark .text-\[\#B93A46\],
+.dark .text-\[\#C2414B\] {
+  color: #fb7185;
+}
+
+.dark .text-emerald-800,
+.dark .text-emerald-700 {
+  color: #4ade80;
+}
+
+.dark .text-amber-900,
+.dark .text-amber-800,
+.dark .text-amber-700 {
+  color: #fbbf24;
+}
+
+.dark .bg-slate-200 {
+  background-color: #243247;
+}
+
+.dark input,
+.dark textarea {
+  color: #f1f5f9;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #64748b;
 }
 
 /* Hide scrollbars on horizontal mobile tab strip */

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeFullInningsScorecards,
   computeMatchLeaders,
+  computeProjectedScore,
   computeWinProbability,
   groupBallsByOver,
   type AnalyticsBallInput,
@@ -193,16 +194,114 @@ describe("Shared Cricket Analytics Engine (@krikbuzz/shared)", () => {
     expect(over1.balls.map((b) => b.label)).toEqual([
       "4",
       "Wd",
-      "Nb",
+      "Nb+6",
       "0",
-      "B",
-      "Lb",
+      "1B",
+      "1LB",
       "2",
       "W",
     ]);
     expect(over1.scoreAtEnd).toEqual({ runs: 16, wickets: 1, overs: "1.0" });
     expect(over1.battersAtEnd).toHaveLength(1);
     expect(over1.battersAtEnd[0]!.name).toBe("A2");
+  });
+
+  it("handles multi-run extras (4B, 2LB, 5Wd, Nb+4) accurately across labels, stats, and bowler figures", () => {
+    const balls: AnalyticsBallInput[] = [
+      // Legal 4 byes: advances over, +4 team score, 0 batter runs/4s, 0 bowler runs
+      makeBall({
+        seq: 1,
+        overNumber: 1,
+        ballInOver: 1,
+        runsBat: 0,
+        extraType: "bye",
+        extras: 4,
+        striker: "A1",
+        nonStriker: "A2",
+        bowler: "B1",
+      }),
+      // Legal 2 leg-byes: advances over, +2 team score, 0 batter runs, 0 bowler runs
+      makeBall({
+        seq: 2,
+        overNumber: 1,
+        ballInOver: 2,
+        runsBat: 0,
+        extraType: "legbye",
+        extras: 2,
+        striker: "A1",
+        nonStriker: "A2",
+        bowler: "B1",
+      }),
+      // Illegal 5 wides: does NOT advance over, +5 team score, +5 bowler runs
+      makeBall({
+        seq: 3,
+        overNumber: 1,
+        ballInOver: 2,
+        isLegal: false,
+        runsBat: 0,
+        extraType: "wide",
+        extras: 5,
+        striker: "A1",
+        nonStriker: "A2",
+        bowler: "B1",
+      }),
+      // Illegal Nb+4: does NOT advance over, +5 team score, +4 batter runs & 1 four, +5 bowler runs
+      makeBall({
+        seq: 4,
+        overNumber: 1,
+        ballInOver: 2,
+        isLegal: false,
+        runsBat: 4,
+        extraType: "noball",
+        extras: 1,
+        striker: "A1",
+        nonStriker: "A2",
+        bowler: "B1",
+      }),
+    ];
+
+    const grouped = groupBallsByOver(balls, 1);
+    expect(grouped).toHaveLength(1);
+    const over1 = grouped[0]!;
+    expect(over1.isComplete).toBe(false);
+    expect(over1.balls.map((b) => b.label)).toEqual([
+      "4B",
+      "2LB",
+      "5Wd",
+      "Nb+4",
+    ]);
+    // Only 4B and 2LB are legal deliveries
+    expect(over1.scoreAtEnd).toEqual({ runs: 16, wickets: 0, overs: "0.2" });
+    // Bowler charged only for 5Wd (5) + Nb+4 (5) = 10, NOT 4B or 2LB
+    expect(over1.bowlerFigures).toEqual({
+      overs: "0.2",
+      maidens: 0,
+      runs: 10,
+      wickets: 0,
+      formatted: "0.2-0-10-0",
+    });
+
+    const { firstInnings } = computeFullInningsScorecards(
+      balls,
+      SQUADS,
+      "Mumbai",
+      "Bengaluru",
+    );
+    expect(firstInnings).not.toBeNull();
+    expect(firstInnings!.totalRuns).toBe(16);
+    expect(firstInnings!.overs).toBe("0.2");
+    expect(firstInnings!.extras).toEqual({
+      total: 12,
+      wides: 5,
+      noBalls: 1,
+      byes: 4,
+      legByes: 2,
+    });
+    const a1 = firstInnings!.batters.find((b) => b.name === "A1")!;
+    expect(a1.runs).toBe(4);
+    expect(a1.fours).toBe(1);
+    const b1 = firstInnings!.bowlers.find((bw) => bw.name === "B1")!;
+    expect(b1.runs).toBe(10);
   });
 
   it("computes full scorecards with extras, non-striker run-out, didNotBat, partnerships, and maidens", () => {
@@ -393,5 +492,106 @@ describe("Shared Cricket Analytics Engine (@krikbuzz/shared)", () => {
     expect(leaders.mostBoundaries[0]!.name).toBe("B2");
     expect(leaders.mostBoundaries[0]!.sixes).toBe(2);
     expect(leaders.mostBoundaries[0]!.fours).toBe(1);
+  });
+
+  it("computes 1st-innings projected score and returns null for 0 balls or 2nd innings", () => {
+    // 0 balls -> null
+    expect(computeProjectedScore([], 5)).toBeNull();
+
+    // Only a wide (0 legal balls) -> null
+    expect(
+      computeProjectedScore(
+        [makeBall({ seq: 1, innings: 1, isLegal: false, extraType: "wide", extras: 1 })],
+        5,
+      ),
+    ).toBeNull();
+
+    // Mid-1st innings: 12 runs in 1.0 over (6 legal balls), 4 overs remaining
+    const over1 = [
+      makeBall({ seq: 1, innings: 1, overNumber: 1, ballInOver: 1, runsBat: 4 }),
+      makeBall({ seq: 2, innings: 1, overNumber: 1, ballInOver: 2, runsBat: 2 }),
+      makeBall({ seq: 3, innings: 1, overNumber: 1, ballInOver: 3, runsBat: 0 }),
+      makeBall({ seq: 4, innings: 1, overNumber: 1, ballInOver: 4, runsBat: 6 }),
+      makeBall({ seq: 5, innings: 1, overNumber: 1, ballInOver: 5, runsBat: 0 }),
+      makeBall({ seq: 6, innings: 1, overNumber: 1, ballInOver: 6, runsBat: 0 }),
+    ];
+    const mid = computeProjectedScore(over1, 5)!;
+    expect(mid.currentRR).toBe(12);
+    expect(mid.atCurrentRR).toBe(60);
+    expect(mid.benchmarks).toEqual([
+      { rpo: 10, projected: 52 },
+      { rpo: 12, projected: 60 },
+      { rpo: 14, projected: 68 },
+    ]);
+
+    // Completed 1st innings (30 legal balls) -> all benchmarks equal totalRuns
+    const fullInn1 = Array.from({ length: 30 }, (_, i) =>
+      makeBall({
+        seq: i + 1,
+        innings: 1,
+        overNumber: Math.floor(i / 6) + 1,
+        ballInOver: (i % 6) + 1,
+        runsBat: 2,
+      }),
+    );
+    const done = computeProjectedScore(fullInn1, 5)!;
+    expect(done.atCurrentRR).toBe(60);
+    expect(done.benchmarks.every((b) => b.projected === 60)).toBe(true);
+
+    // 2nd innings started -> null
+    expect(
+      computeProjectedScore(
+        [...over1, makeBall({ seq: 7, innings: 2, runsBat: 1 })],
+        5,
+      ),
+    ).toBeNull();
+  });
+
+  it("snapshots historical end-of-over bowler figures without retroactive mutation", () => {
+    const balls: AnalyticsBallInput[] = [
+      // Over 1 by B1: maiden over (6 dots) -> 1.0-1-0-0
+      ...Array.from({ length: 6 }, (_, i) =>
+        makeBall({ seq: i + 1, overNumber: 1, ballInOver: i + 1, runsBat: 0, bowler: "B1" }),
+      ),
+      // Over 2 by B4: 6 runs, 0 wkts -> 1.0-0-6-0
+      ...Array.from({ length: 6 }, (_, i) =>
+        makeBall({ seq: 7 + i, overNumber: 2, ballInOver: i + 1, runsBat: 1, bowler: "B4" }),
+      ),
+      // Over 3 by B1 again: 10 runs, 1 wkt -> cumulative 2.0-1-10-1
+      makeBall({ seq: 13, overNumber: 3, ballInOver: 1, runsBat: 4, bowler: "B1" }),
+      makeBall({ seq: 14, overNumber: 3, ballInOver: 2, runsBat: 6, bowler: "B1" }),
+      makeBall({
+        seq: 15,
+        overNumber: 3,
+        ballInOver: 3,
+        runsBat: 0,
+        isWicket: true,
+        wicketType: "bowled",
+        playerOut: "A1",
+        bowler: "B1",
+      }),
+      makeBall({ seq: 16, overNumber: 3, ballInOver: 4, runsBat: 0, bowler: "B1" }),
+      makeBall({ seq: 17, overNumber: 3, ballInOver: 5, runsBat: 0, bowler: "B1" }),
+      makeBall({ seq: 18, overNumber: 3, ballInOver: 6, runsBat: 0, bowler: "B1" }),
+    ];
+
+    const overs = groupBallsByOver(balls, 1);
+    expect(overs).toHaveLength(3);
+    // Over 1 snapshot stays 1.0-1-0-0 even after B1 bowls Over 3!
+    expect(overs[0]!.bowlerFigures).toEqual({
+      overs: "1.0",
+      maidens: 1,
+      runs: 0,
+      wickets: 0,
+      formatted: "1.0-1-0-0",
+    });
+    expect(overs[1]!.bowlerFigures.formatted).toBe("1.0-0-6-0");
+    expect(overs[2]!.bowlerFigures).toEqual({
+      overs: "2.0",
+      maidens: 1,
+      runs: 10,
+      wickets: 1,
+      formatted: "2.0-1-10-1",
+    });
   });
 });

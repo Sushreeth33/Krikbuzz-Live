@@ -4,6 +4,7 @@ import {
   askMatchApi,
   fetchBallsSinceApi,
   fetchChatApi,
+  fetchDemoStatusApi,
   fetchLeaderboardApi,
   fetchMatchSnapshot,
   fetchMyPredictionsApi,
@@ -18,6 +19,7 @@ import {
   simulateBallApi,
   submitPredictionApi,
   subscribePushApi,
+  toggleDemoApi,
   unsubscribePushApi,
 } from "./api";
 import { useMatchSocket } from "./hooks/useMatchSocket";
@@ -27,9 +29,10 @@ import { FeedTab } from "./components/FeedTab";
 import { ScorecardTab } from "./components/ScorecardTab";
 import { PredictTab } from "./components/PredictTab";
 import { ChatTab } from "./components/ChatTab";
-import { AskTab } from "./components/AskTab";
+import { StatsTab } from "./components/StatsTab";
 import { AuthModal } from "./components/AuthModal";
 import { AdminControls } from "./components/AdminControls";
+import { DemoControlBar } from "./components/DemoControlBar";
 import type {
   ActiveTab,
   BallRecord,
@@ -94,6 +97,28 @@ export default function App() {
   const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null);
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [demoPaused, setDemoPaused] = useState(true);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
+  const [theme, setTheme] = useState<"light" | "dark">(() =>
+    typeof document !== "undefined" &&
+    document.documentElement.classList.contains("dark")
+      ? "dark"
+      : "light",
+  );
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      document.documentElement.classList.toggle("dark", next === "dark");
+      try {
+        localStorage.setItem("krikbuzz-theme", next);
+      } catch {
+        // Ignore storage errors.
+      }
+      return next;
+    });
+  };
 
   const lastSaveRef = useRef<number>(0);
 
@@ -131,7 +156,7 @@ export default function App() {
       });
   }, []);
 
-  // Fetch VAPID key for optional wicket push alerts
+  // Fetch VAPID key and sync demo simulation status
   useEffect(() => {
     if (!isOnline) return;
     fetchVapidPublicKeyApi()
@@ -142,6 +167,9 @@ export default function App() {
       .catch(() => {
         setVapidEnabled(false);
       });
+    fetchDemoStatusApi()
+      .then((status) => setDemoPaused(status.manualPaused))
+      .catch(() => {});
   }, [isOnline]);
 
   const loadSnapshot = useCallback(
@@ -324,10 +352,22 @@ export default function App() {
           setLiveAnnouncement(`Four runs by ${ball.striker}!`);
         }
       },
-      onCommentaryUpdate: (ballSeq, commentary, commentarySource) => {
+      onCommentaryUpdate: (
+        ballSeq,
+        commentary,
+        commentarySource,
+        commentaryTranslations,
+      ) => {
         setBalls((prev) =>
           prev.map((b) =>
-            b.seq === ballSeq ? { ...b, commentary, commentarySource } : b,
+            b.seq === ballSeq
+              ? {
+                  ...b,
+                  commentary,
+                  commentarySource,
+                  ...(commentaryTranslations ? { commentaryTranslations } : {}),
+                }
+              : b,
           ),
         );
       },
@@ -440,7 +480,33 @@ export default function App() {
     await simulateBallApi(matchId, auth.token, override);
   };
 
+  const handleToggleDemo = async () => {
+    setDemoBusy(true);
+    setDemoError(null);
+    try {
+      const next = await toggleDemoApi();
+      setDemoPaused(next.manualPaused);
+    } catch (err) {
+      setDemoError(
+        err instanceof Error ? err.message : "Could not toggle demo simulation.",
+      );
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+
   const activeInstanceId = wsInstanceId ?? httpInstanceId ?? "pending";
+  const latestBall: BallRecord | null = (() => {
+    const pool = snapshot
+      ? balls.filter(
+          (b) =>
+            b.cycle === snapshot.match.cycle &&
+            b.innings === snapshot.match.currentInnings,
+        )
+      : balls;
+    if (pool.length === 0) return null;
+    return pool.reduce((best, b) => (b.seq > best.seq ? b : best));
+  })();
 
   return (
     <div className="min-h-screen bg-[#F3F4F6] text-[#0F172A]">
@@ -463,7 +529,11 @@ export default function App() {
         pushBusy={pushBusy}
         pushEnabled={vapidEnabled}
         onTogglePush={() => void handleTogglePush()}
+        demoPaused={demoPaused}
         liveAnnouncement={liveAnnouncement}
+        latestBall={latestBall}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
       />
 
       {/* Sticky 6-Tab Navigation Bar */}
@@ -471,7 +541,7 @@ export default function App() {
         aria-label="Match sections"
         className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/95 shadow-xs backdrop-blur-sm"
       >
-        <div className="kb-no-scrollbar mx-auto flex max-w-3xl overflow-x-auto px-2 sm:px-4">
+        <div className="kb-no-scrollbar mx-auto flex max-w-6xl overflow-x-auto px-2 sm:px-4 lg:px-6">
           {TABS.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -480,15 +550,15 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 aria-current={active ? "page" : undefined}
-                className={`relative shrink-0 whitespace-nowrap px-3.5 py-3 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#1D4ED8] sm:px-4 sm:text-[13px] ${
+                className={`relative shrink-0 whitespace-nowrap px-3.5 py-3 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#2563A8] sm:px-4 sm:text-[13px] ${
                   active
-                    ? "text-[#1D4ED8]"
+                    ? "text-[#2563A8]"
                     : "text-[#64748B] hover:text-[#0F172A]"
                 }`}
               >
                 {tab.label}
                 {active && (
-                  <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[#1D4ED8]" />
+                  <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[#2563A8]" />
                 )}
               </button>
             );
@@ -496,10 +566,26 @@ export default function App() {
         </div>
       </nav>
 
+      {demoError && (
+        <div
+          role="alert"
+          className="mx-auto mt-3 flex max-w-6xl items-center justify-between gap-2 rounded-xl border border-rose-200 bg-[#FFF1F2] px-4 py-2 text-xs font-medium text-[#B93A46] lg:px-6"
+        >
+          <span>{demoError}</span>
+          <button
+            type="button"
+            onClick={() => setDemoError(null)}
+            className="font-bold underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {swUpdateWaiting && (
         <div
           role="status"
-          className="mx-auto mt-3 flex max-w-3xl items-center justify-between gap-2 rounded-xl border border-[#1D4ED8]/30 bg-[#EFF6FF] px-4 py-2 text-xs font-medium text-[#1E40AF]"
+          className="mx-auto mt-3 flex max-w-6xl items-center justify-between gap-2 rounded-xl border border-[#2563A8]/30 bg-[#EFF6FF] px-4 py-2 text-xs font-medium text-[#1E4E8C] lg:px-6"
         >
           <span>A new version of Krikbuzz Live is ready.</span>
           <button
@@ -508,23 +594,14 @@ export default function App() {
               swUpdateWaiting.postMessage({ type: "SKIP_WAITING" });
               window.location.reload();
             }}
-            className="rounded-lg bg-[#1D4ED8] px-2.5 py-1 font-bold text-white hover:bg-[#1E40AF]"
+            className="rounded-lg bg-[#2563A8] px-2.5 py-1 font-bold text-white hover:bg-[#1E4E8C]"
           >
             Refresh
           </button>
         </div>
       )}
 
-      <main className="mx-auto max-w-3xl space-y-4 px-4 py-4">
-        {/* Admin Simulator Controls (visible strictly to admin role) */}
-        {auth?.user.role === "admin" && (
-          <AdminControls
-            matchId={matchId}
-            isOnline={isOnline}
-            onSimulate={handleSimulate}
-          />
-        )}
-
+      <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 lg:px-6 lg:py-5">
         {activeTab === "info" && (
           <MatchInfoTab snapshot={snapshot} loading={loading} />
         )}
@@ -538,6 +615,30 @@ export default function App() {
             loading={loading}
             error={error}
             onRetry={() => void loadSnapshot()}
+            topControl={
+              auth?.user.role === "admin" ? (
+                <>
+                  <DemoControlBar
+                    demoPaused={demoPaused}
+                    demoBusy={demoBusy}
+                    isOnline={isOnline}
+                    onToggleDemo={() => void handleToggleDemo()}
+                  />
+                  <AdminControls
+                    matchId={matchId}
+                    isOnline={isOnline}
+                    onSimulate={handleSimulate}
+                  />
+                </>
+              ) : (
+                <DemoControlBar
+                  demoPaused={demoPaused}
+                  demoBusy={demoBusy}
+                  isOnline={isOnline}
+                  onToggleDemo={() => void handleToggleDemo()}
+                />
+              )
+            }
           />
         )}
 
@@ -550,7 +651,9 @@ export default function App() {
         )}
 
         {activeTab === "stats" && (
-          <AskTab
+          <StatsTab
+            snapshot={snapshot}
+            balls={balls}
             isOnline={isOnline}
             onAsk={(q) => askMatchApi(matchId, q)}
           />

@@ -147,7 +147,9 @@ describe("Milestone 5: AI Commentary, 18-Intent Ask & Innings Summary", () => {
           ok: true,
           safetyBlocked: false,
           text: JSON.stringify({
-            line: "Shubman threads a glorious cover drive to the ropes!",
+            en: "Shubman threads a glorious cover drive to the ropes!",
+            hi: "शुभमन ने शानदार कवर ड्राइव लगाकर चौका बटोरा!",
+            te: "శుభ్‌మన్ అద్భుతమైన కవర్ డ్రైవ్‌తో ఫోర్ సాధించాడు!",
           }),
         };
       }),
@@ -168,12 +170,19 @@ describe("Milestone 5: AI Commentary, 18-Intent Ask & Innings Summary", () => {
     expect(publishedEvents[0]!.type).toBe("commentary_update");
     expect("seq" in publishedEvents[0]!).toBe(false);
     expect(publishedEvents[0]!.ballSeq).toBe(1);
+    expect(publishedEvents[0]!.commentaryTranslations).toEqual({
+      hi: "शुभमन ने शानदार कवर ड्राइव लगाकर चौका बटोरा!",
+      te: "శుభ్‌మన్ అద్భుతమైన కవర్ డ్రైవ్‌తో ఫోర్ సాధించాడు!",
+    });
 
     const ringBall = hub.getRingSnapshot("demo").find((b) => b.seq === 1)!;
     expect(ringBall.commentary).toBe(
       "Shubman threads a glorious cover drive to the ropes!",
     );
     expect(ringBall.commentarySource).toBe("ai");
+    expect(ringBall.commentaryTranslations?.hi).toBe(
+      "शुभमन ने शानदार कवर ड्राइव लगाकर चौका बटोरा!",
+    );
 
     // Second call with identical ball input hits commentary_cache without calling Gemini again.
     const res2 = await upgradeBallCommentary(firstBall, {
@@ -269,6 +278,55 @@ describe("Milestone 5: AI Commentary, 18-Intent Ask & Innings Summary", () => {
       .send({ question: "What is the score?" });
     expect(httpRes.status).toBe(200);
     expect(httpRes.body.answer).toContain("19/1");
+  });
+
+  it("uses grounded Gemini AI fallback for open-ended cricket questions and falls back gracefully on failure", async () => {
+    const generateText = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        safetyBlocked: false,
+        text: "Arshdeep Sethi is the most economical bowler at 6.00 runs per over (0/1 in 0.1 overs).",
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        safetyBlocked: false,
+        text: null,
+        reason: "timeout",
+      });
+
+    const gemini: GeminiClient = {
+      isConfigured: true,
+      generateJson: vi.fn(),
+      generateText,
+    };
+
+    const okFallback = await answerMatchQuestion({
+      question: "Who is the most economical bowler right now?",
+      match: MATCH,
+      inningsBalls: SAMPLE_BALLS,
+      cycleBalls: SAMPLE_BALLS,
+      gemini,
+    });
+    expect(okFallback.source).toBe("gemini_fallback");
+    expect(okFallback.answer).toContain("Arshdeep Sethi");
+    expect(generateText).toHaveBeenCalledTimes(1);
+    const passedPrompt = generateText.mock.calls[0]![0].prompt as string;
+    expect(passedPrompt).toContain("winProbability");
+    expect(passedPrompt).toContain("secondInnings");
+    expect(passedPrompt).toContain("leaders");
+
+    // On Gemini error/timeout, gracefully returns UNKNOWN_REFUSAL (no throw).
+    const failedFallback = await answerMatchQuestion({
+      question: "Who has the momentum right now?",
+      match: MATCH,
+      inningsBalls: SAMPLE_BALLS,
+      cycleBalls: SAMPLE_BALLS,
+      gemini,
+    });
+    expect(failedFallback.source).toBe("regex");
+    expect(failedFallback.intent).toBe("unknown");
+    expect(failedFallback.answer).toBe(UNKNOWN_REFUSAL);
   });
 
   it("persists innings summaries idempotently and emits innings_summary without top-level seq", async () => {

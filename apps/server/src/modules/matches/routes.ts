@@ -202,6 +202,10 @@ export function createMatchesRouter(deps: MatchesRouterDeps): Router {
         venue: meta.venue,
         pitchNote: meta.pitchNote,
         squads: meta.squads,
+        bench: {
+          teamA: meta.squads.benchA ?? [],
+          teamB: meta.squads.benchB ?? [],
+        },
       });
     } catch (err) {
       next(err);

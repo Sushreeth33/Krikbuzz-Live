@@ -293,3 +293,22 @@ export async function unsubscribePushApi(
     body: { endpoint },
   });
 }
+
+export interface DemoStatusDto {
+  running: boolean;
+  manualPaused: boolean;
+  idlePaused: boolean;
+  activeClients: number;
+}
+
+export async function fetchDemoStatusApi(): Promise<DemoStatusDto> {
+  const { data } = await apiRequest<DemoStatusDto>("/api/demo/status");
+  return data;
+}
+
+export async function toggleDemoApi(): Promise<DemoStatusDto> {
+  const { data } = await apiRequest<DemoStatusDto>("/api/demo/toggle", {
+    method: "POST",
+  });
+  return data;
+}

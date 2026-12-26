@@ -25,6 +25,7 @@ const envSchema = z.object({
     .transform((v) => v === "true"),
   GEMINI_API_KEY: z.string().min(1).optional(),
   GEMINI_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
+  GEMINI_MODEL_FALLBACKS: z.string().optional(),
   VAPID_PUBLIC_KEY: z.string().min(1).optional(),
   VAPID_PRIVATE_KEY: z.string().min(1).optional(),
   VAPID_SUBJECT: z.string().min(1).default("mailto:admin@krikbuzz.local"),

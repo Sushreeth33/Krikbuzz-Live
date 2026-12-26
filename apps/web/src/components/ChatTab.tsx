@@ -79,12 +79,12 @@ export function ChatTab(props: {
                 key={msg.id}
                 className={`rounded-xl px-3 py-2 text-sm ${
                   isMine
-                    ? "ml-6 border border-[#1D4ED8]/30 bg-[#EFF6FF]"
+                    ? "ml-6 border border-[#2563A8]/30 bg-[#EFF6FF]"
                     : "mr-6 border border-[#E5E7EB] bg-white"
                 }`}
               >
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs font-bold text-[#1D4ED8]">
+                  <span className="text-xs font-bold text-[#2563A8]">
                     {msg.userName}
                   </span>
                   <span className="text-[10px] tabular-nums text-[#64748B]">
@@ -109,7 +109,7 @@ export function ChatTab(props: {
         {error && (
           <p
             role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-[#DC2626]"
+            className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-[#B93A46]"
           >
             {error}
           </p>
@@ -132,14 +132,14 @@ export function ChatTab(props: {
                   ? "Cheer your team..."
                   : "Sign in to chat..."
             }
-            className="min-w-0 flex-1 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 disabled:opacity-50"
+            className="min-w-0 flex-1 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:border-[#2563A8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563A8]/25 disabled:opacity-50"
           />
           <button
             type="submit"
             disabled={
               sending || !isOnline || cooldown > 0 || (Boolean(user) && !text.trim())
             }
-            className="shrink-0 rounded-xl bg-[#1D4ED8] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-50"
+            className="shrink-0 rounded-xl bg-[#2563A8] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1E4E8C] focus:outline-none focus:ring-2 focus:ring-[#2563A8] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {cooldown > 0
               ? `${cooldown}s`

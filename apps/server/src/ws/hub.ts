@@ -230,6 +230,14 @@ export class WsHub {
     return this.states.get(matchId)?.clients.size ?? 0;
   }
 
+  public getTotalClientCount(): number {
+    let total = 0;
+    for (const state of this.states.values()) {
+      total += state.clients.size;
+    }
+    return total;
+  }
+
   /**
    * Warms the 1,000-ball ring buffer from PostgreSQL for all matches on boot.
    */
@@ -326,6 +334,9 @@ export class WsHub {
         if (target) {
           target.commentary = update.commentary;
           target.commentarySource = update.commentarySource;
+          if (update.commentaryTranslations) {
+            target.commentaryTranslations = update.commentaryTranslations;
+          }
         }
         this.broadcastRaw(state, serializeFrame(update as unknown as WsServerEvent));
         return;

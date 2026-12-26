@@ -67,7 +67,7 @@ export function MiniScorecardCard(props: {
                     <td className="py-2 pr-2 font-semibold text-[#0F172A]">
                       {bat.name}
                       {bat.isStriker && (
-                        <span className="ml-0.5 font-extrabold text-[#1D4ED8]">
+                        <span className="ml-0.5 font-extrabold text-[#2563A8]">
                           *
                         </span>
                       )}
@@ -122,7 +122,7 @@ export function MiniScorecardCard(props: {
                   <td className="py-2 text-right text-[#0F172A]">
                     {currentBowler.runs}
                   </td>
-                  <td className="py-2 text-right font-extrabold text-[#1D4ED8]">
+                  <td className="py-2 text-right text-[#0F172A]">
                     {currentBowler.wickets}
                   </td>
                   <td className="py-2 text-right text-[#64748B]">
@@ -152,7 +152,7 @@ export function MiniScorecardCard(props: {
           {lastWicket && (
             <span className="text-[#64748B]">
               Last Wkt:{" "}
-              <strong className="text-[#DC2626]">
+              <strong className="text-[#0F172A]">
                 {lastWicket.batterName}
               </strong>{" "}
               ({lastWicket.score}/{lastWicket.wicketNumber}, {lastWicket.over})

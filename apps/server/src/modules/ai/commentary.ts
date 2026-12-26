@@ -1,13 +1,24 @@
 import crypto from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import type { BallRecord, WsCommentaryUpdateEvent } from "@krikbuzz/shared";
+import {
+  localizePlayerName,
+  type BallRecord,
+  type CommentaryTranslations,
+  type WsCommentaryUpdateEvent,
+} from "@krikbuzz/shared";
 import type { AppDatabase } from "../../db/index.js";
 import { balls, commentaryCache } from "../../db/schema.js";
 import type { GeminiClient } from "./gemini.js";
 
 const commentaryLineSchema = z.object({
   line: z.string().trim().min(5).max(280),
+});
+
+const multilingualCommentarySchema = z.object({
+  en: z.string().trim().min(5).max(280),
+  hi: z.string().trim().min(5).max(320).optional(),
+  te: z.string().trim().min(5).max(320).optional(),
 });
 
 export interface CommentaryStore {
@@ -123,13 +134,41 @@ export async function upgradeBallCommentary(
     playerOut: ball.playerOut,
   });
 
+  const isKeyDelivery =
+    ball.isWicket || ball.runsBat === 4 || ball.runsBat === 6;
+
+  const localizedNames = {
+    bowler: {
+      en: ball.bowler,
+      hi: localizePlayerName(ball.bowler, "hi"),
+      te: localizePlayerName(ball.bowler, "te"),
+    },
+    striker: {
+      en: ball.striker,
+      hi: localizePlayerName(ball.striker, "hi"),
+      te: localizePlayerName(ball.striker, "te"),
+    },
+    ...(ball.playerOut
+      ? {
+          playerOut: {
+            en: ball.playerOut,
+            hi: localizePlayerName(ball.playerOut, "hi"),
+            te: localizePlayerName(ball.playerOut, "te"),
+          },
+        }
+      : {}),
+  };
+
   // Retry once on transient failure.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const res = await deps.gemini.generateJson({
-      timeoutMs: 4_000,
-      systemInstruction:
-        "You are a concise, energetic T20 cricket commentator. Write ONE vivid sentence strictly describing the given delivery JSON. Do not invent match totals or external stats. Respond ONLY with JSON: {\"line\": \"...\"}.",
-      prompt: `Describe this delivery:\n${prompt}`,
+      timeoutMs: 8_000,
+      systemInstruction: isKeyDelivery
+        ? 'You are a concise, energetic T20 cricket commentator. Describe the given delivery JSON in ONE vivid sentence in English, Hindi (Devanagari), and Telugu (Telugu script). Use the provided localizedNames for bowler, striker, and playerOut so each language stays 100% in-script. Do not invent match totals or external stats. Respond ONLY with JSON: {"en": "...", "hi": "...", "te": "..."}.'
+        : 'You are a concise, energetic T20 cricket commentator. Write ONE vivid sentence strictly describing the given delivery JSON. Do not invent match totals or external stats. Respond ONLY with JSON: {"line": "..."}.',
+      prompt: isKeyDelivery
+        ? `Describe this delivery:\n${JSON.stringify({ ...JSON.parse(prompt), localizedNames })}`
+        : `Describe this delivery:\n${prompt}`,
     });
 
     if (res.safetyBlocked || !res.ok || !res.text) {
@@ -140,18 +179,45 @@ export async function upgradeBallCommentary(
     }
 
     try {
-      const parsed = commentaryLineSchema.safeParse(JSON.parse(res.text));
-      if (!parsed.success) {
+      const rawJson = JSON.parse(res.text);
+      let englishLine: string | null = null;
+      let translations: CommentaryTranslations | undefined;
+
+      const multi = multilingualCommentarySchema.safeParse(rawJson);
+      if (multi.success) {
+        englishLine = multi.data.en;
+        const hi = multi.data.hi?.trim();
+        const te = multi.data.te?.trim();
+        if (hi || te) {
+          translations = {
+            ...(hi ? { hi } : {}),
+            ...(te ? { te } : {}),
+          };
+        }
+      } else {
+        const single = commentaryLineSchema.safeParse(rawJson);
+        if (single.success) {
+          englishLine = single.data.line;
+        }
+      }
+
+      if (!englishLine) {
         continue;
       }
-      const line = parsed.data.line;
-      await deps.store.saveCachedLine(inputHash, line);
-      await deps.store.updateBallCommentary(ball.matchId, ball.seq, line, "ai");
+
+      await deps.store.saveCachedLine(inputHash, englishLine);
+      await deps.store.updateBallCommentary(
+        ball.matchId,
+        ball.seq,
+        englishLine,
+        "ai",
+      );
       await deps.publishEvent(ball.matchId, {
         type: "commentary_update",
         ballSeq: ball.seq,
-        commentary: line,
+        commentary: englishLine,
         commentarySource: "ai",
+        ...(translations ? { commentaryTranslations: translations } : {}),
       });
       return { updated: true, source: "ai" };
     } catch {

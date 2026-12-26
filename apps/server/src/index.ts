@@ -45,6 +45,7 @@ import {
   createPgAskDataProvider,
 } from "./modules/ai/routes.js";
 import { createPushRouter } from "./modules/push/routes.js";
+import { createDemoRouter } from "./modules/demo/routes.js";
 import {
   broadcastWicketPush,
   createPgPushSubscriptionStore,
@@ -61,6 +62,7 @@ export interface AppMountOptions {
   chatRouter?: Router;
   aiRouter?: Router;
   pushRouter?: Router;
+  demoRouter?: Router;
   hub?: WsHub;
 }
 
@@ -100,6 +102,9 @@ export function createApp(
   }
   if (opts.pushRouter) {
     app.use("/api/push", opts.pushRouter);
+  }
+  if (opts.demoRouter) {
+    app.use("/api/demo", opts.demoRouter);
   }
 
   return app;
@@ -144,6 +149,8 @@ async function startServer(): Promise<void> {
 
   try {
     await redis.redisPub.connect();
+    // Ensure demo simulator starts paused by default on first boot (NX keeps existing state across restarts).
+    await redis.redisPub.set("demo:manual_paused", "1", "NX");
   } catch (err) {
     console.warn(
       "[redis] redisPub initial connect failed:",
@@ -186,6 +193,7 @@ async function startServer(): Promise<void> {
   const gemini = createGeminiClient({
     apiKey: env.GEMINI_API_KEY,
     model: env.GEMINI_MODEL,
+    fallbacks: env.GEMINI_MODEL_FALLBACKS,
   });
 
   const commentaryStore = createPgCommentaryStore(db);
@@ -207,16 +215,19 @@ async function startServer(): Promise<void> {
       previousInningsBalls,
     }) => {
       // NEVER await LLM calls on the ball broadcast path.
-      void upgradeBallCommentary(ball, {
-        store: commentaryStore,
-        gemini,
-        publishEvent,
-      }).catch((err) => {
-        console.warn(
-          "[ai-commentary] async upgrade failed:",
-          err instanceof Error ? err.message : err,
-        );
-      });
+      // Auto-idle guard: skip background AI commentary calls when 0 WS clients are connected.
+      if (hub.getTotalClientCount() > 0) {
+        void upgradeBallCommentary(ball, {
+          store: commentaryStore,
+          gemini,
+          publishEvent,
+        }).catch((err) => {
+          console.warn(
+            "[ai-commentary] async upgrade failed:",
+            err instanceof Error ? err.message : err,
+          );
+        });
+      }
 
       if (ball.isWicket && advisoryLock.isLeader() && pushSender.enabled) {
         void broadcastWicketPush({
@@ -291,6 +302,45 @@ async function startServer(): Promise<void> {
     requireAuth,
   });
 
+  // Shared Redis-backed pause state so `app-1` and `app-2` behind Caddy
+  // always honor Pause/Start Demo regardless of which instance handles the click.
+  // Defaults to paused (`true`) on boot to prevent idle API quota usage.
+  let localDemoPausedFallback = true;
+  const demoPauseStore = {
+    async getPaused(): Promise<boolean> {
+      if (redis.redisPub.status === "ready") {
+        try {
+          const val = await redis.redisPub.get("demo:manual_paused");
+          return val === "1";
+        } catch {
+          return localDemoPausedFallback;
+        }
+      }
+      return localDemoPausedFallback;
+    },
+    async setPaused(paused: boolean): Promise<void> {
+      localDemoPausedFallback = paused;
+      if (redis.redisPub.status === "ready") {
+        try {
+          await redis.redisPub.set("demo:manual_paused", paused ? "1" : "0");
+        } catch {
+          // Keep in-memory fallback updated if Redis temporarily drops.
+        }
+      }
+    },
+  };
+
+  const simulatorLoop = createDemoSimulatorLoop({
+    lock: advisoryLock,
+    bowl: (matchId) => bowlNextDelivery(matchId),
+    getActiveClientCount: () => hub.getTotalClientCount(),
+    pauseStore: demoPauseStore,
+    matchId: "demo",
+    tickMs: env.SIMULATOR_TICK_MS,
+  });
+
+  const demoRouter = createDemoRouter(simulatorLoop);
+
   const { server, wsServer } = createHttpAndWsServer({
     instanceId: env.INSTANCE_ID,
     authRouter,
@@ -299,14 +349,8 @@ async function startServer(): Promise<void> {
     chatRouter,
     aiRouter,
     pushRouter,
+    demoRouter,
     hub,
-  });
-
-  const simulatorLoop = createDemoSimulatorLoop({
-    lock: advisoryLock,
-    bowl: (matchId) => bowlNextDelivery(matchId),
-    matchId: "demo",
-    tickMs: env.SIMULATOR_TICK_MS,
   });
 
   hub.startReconciliation();

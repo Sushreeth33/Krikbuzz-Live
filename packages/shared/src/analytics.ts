@@ -51,7 +51,8 @@ export type CompactBallLabel =
   | "Wd"
   | "Nb"
   | "B"
-  | "Lb";
+  | "LB"
+  | (string & {});
 
 export interface GroupedOverBall {
   seq: number | null;
@@ -71,12 +72,21 @@ export interface OverEndBatter {
   isStriker: boolean;
 }
 
+export interface OverBowlerFigures {
+  overs: string;
+  maidens: number;
+  runs: number;
+  wickets: number;
+  formatted: string;
+}
+
 export interface GroupedOverSummary {
   overNumber: number;
   isComplete: boolean;
   runsInOver: number;
   wicketsInOver: number;
   bowlerName: string;
+  bowlerFigures: OverBowlerFigures;
   balls: GroupedOverBall[];
   scoreAtEnd: {
     runs: number;
@@ -194,14 +204,25 @@ function sortBySeq<T extends CricketBallInput>(balls: readonly T[]): T[] {
 
 export function getCompactBallLabel(ball: {
   runsBat: number;
+  extras?: number;
   extraType: ExtraType | null;
   isWicket: boolean;
 }): CompactBallLabel {
   if (ball.isWicket) return "W";
-  if (ball.extraType === "wide") return "Wd";
-  if (ball.extraType === "noball") return "Nb";
-  if (ball.extraType === "bye") return "B";
-  if (ball.extraType === "legbye") return "Lb";
+  const extras = Math.max(0, ball.extras ?? 0);
+  if (ball.extraType === "wide") {
+    return extras > 1 ? `${extras}Wd` : "Wd";
+  }
+  if (ball.extraType === "noball") {
+    if (ball.runsBat > 0) return `Nb+${ball.runsBat}`;
+    return extras > 1 ? `${extras}Nb` : "Nb";
+  }
+  if (ball.extraType === "bye") {
+    return extras > 0 ? `${extras}B` : "B";
+  }
+  if (ball.extraType === "legbye") {
+    return extras > 0 ? `${extras}LB` : "LB";
+  }
   return String(clamp(ball.runsBat, 0, 6)) as CompactBallLabel;
 }
 
@@ -383,6 +404,10 @@ export function groupBallsByOver(
   let cumulativeLegalBalls = 0;
 
   const batterTotals = new Map<string, { runs: number; balls: number }>();
+  const bowlerTotals = new Map<
+    string,
+    { legalBalls: number; maidens: number; runs: number; wickets: number }
+  >();
   const dismissedSet = new Set<string>();
   const summaries: GroupedOverSummary[] = [];
 
@@ -391,6 +416,7 @@ export function groupBallsByOver(
     let runsInOver = 0;
     let wicketsInOver = 0;
     let legalInOver = 0;
+    let bowlerChargedInOver = 0;
     let lastBowler = overBalls[0]!.bowler;
     let lastBall: AnalyticsBallInput | null = null;
 
@@ -399,13 +425,29 @@ export function groupBallsByOver(
     for (const ball of overBalls) {
       const legal = ball.isLegal ?? isLegalDelivery(ball.extraType);
       const ballRuns = ball.runsBat + ball.extras;
+      const runsChargedToBowler =
+        ball.runsBat + (isChargedToBowler(ball.extraType) ? ball.extras : 0);
 
       runsInOver += ballRuns;
       cumulativeRuns += ballRuns;
+      bowlerChargedInOver += runsChargedToBowler;
       if (legal) {
         legalInOver += 1;
         cumulativeLegalBalls += 1;
       }
+
+      const bwEntry = bowlerTotals.get(ball.bowler) ?? {
+        legalBalls: 0,
+        maidens: 0,
+        runs: 0,
+        wickets: 0,
+      };
+      if (legal) bwEntry.legalBalls += 1;
+      bwEntry.runs += runsChargedToBowler;
+      if (isBowlerWicket(ball.isWicket, ball.wicketType)) {
+        bwEntry.wickets += 1;
+      }
+      bowlerTotals.set(ball.bowler, bwEntry);
 
       const strikerEntry = batterTotals.get(ball.striker) ?? { runs: 0, balls: 0 };
       strikerEntry.runs += ball.runsBat;
@@ -440,6 +482,28 @@ export function groupBallsByOver(
     }
 
     const isComplete = legalInOver >= BALLS_PER_OVER;
+
+    // Credit maiden immediately to snapshot accurately at end of this over.
+    const activeBowlerTotals = bowlerTotals.get(lastBowler) ?? {
+      legalBalls: 0,
+      maidens: 0,
+      runs: 0,
+      wickets: 0,
+    };
+    if (isComplete && bowlerChargedInOver === 0) {
+      activeBowlerTotals.maidens += 1;
+      bowlerTotals.set(lastBowler, activeBowlerTotals);
+    }
+
+    const oversFormatted = formatOvers(activeBowlerTotals.legalBalls);
+    const bowlerFigures: OverBowlerFigures = {
+      overs: oversFormatted,
+      maidens: activeBowlerTotals.maidens,
+      runs: activeBowlerTotals.runs,
+      wickets: activeBowlerTotals.wickets,
+      formatted: `${oversFormatted}-${activeBowlerTotals.maidens}-${activeBowlerTotals.runs}-${activeBowlerTotals.wickets}`,
+    };
+
     const battersAtEnd: OverEndBatter[] = [];
 
     if (lastBall) {
@@ -476,6 +540,7 @@ export function groupBallsByOver(
       runsInOver,
       wicketsInOver,
       bowlerName: lastBowler,
+      bowlerFigures,
       balls: groupedBalls,
       scoreAtEnd: {
         runs: cumulativeRuns,
@@ -953,5 +1018,68 @@ export function computeMatchLeaders(
     bestBowlingFigures,
     highestStrikeRate,
     mostBoundaries,
+  };
+}
+
+export interface ProjectedScoreBenchmark {
+  rpo: number;
+  projected: number;
+}
+
+export interface ProjectedScoreResult {
+  currentRR: number;
+  atCurrentRR: number;
+  totalRuns: number;
+  legalBalls: number;
+  totalOvers: number;
+  benchmarks: ProjectedScoreBenchmark[];
+}
+
+/**
+ * Pure deterministic 1st-innings projected score calculator.
+ * Returns `null` during the 2nd innings or before the first legal ball is bowled.
+ */
+export function computeProjectedScore(
+  balls: readonly AnalyticsBallInput[],
+  totalOvers: number = MAX_OVERS_PER_INNINGS,
+): ProjectedScoreResult | null {
+  if (balls.some((b) => b.innings === 2)) {
+    return null;
+  }
+
+  const inn1Balls = sortBySeq(balls.filter((b) => b.innings === 1));
+  if (inn1Balls.length === 0) {
+    return null;
+  }
+
+  const sc = computeScorecard(inn1Balls, { maxOvers: totalOvers, target: null });
+  if (sc.legalBalls <= 0) {
+    return null;
+  }
+
+  const maxLegalBalls = totalOvers * BALLS_PER_OVER;
+  const ballsRemaining = Math.max(0, maxLegalBalls - sc.legalBalls);
+  const oversRemaining = ballsRemaining / BALLS_PER_OVER;
+
+  const atCurrentRR = Math.max(
+    sc.totalRuns,
+    Math.round(sc.totalRuns + oversRemaining * sc.runRate),
+  );
+
+  const benchmarks: ProjectedScoreBenchmark[] = [10, 12, 14].map((rpo) => ({
+    rpo,
+    projected: Math.max(
+      sc.totalRuns,
+      Math.round(sc.totalRuns + oversRemaining * rpo),
+    ),
+  }));
+
+  return {
+    currentRR: sc.runRate,
+    atCurrentRR,
+    totalRuns: sc.totalRuns,
+    legalBalls: sc.legalBalls,
+    totalOvers,
+    benchmarks,
   };
 }

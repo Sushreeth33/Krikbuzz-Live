@@ -437,26 +437,76 @@ export function createSimulatorService(
   return { bowlNextDelivery };
 }
 
+export interface DemoPauseStore {
+  getPaused: () => Promise<boolean>;
+  setPaused: (paused: boolean) => Promise<void>;
+}
+
+export function createInMemoryDemoPauseStore(
+  initialPaused = true,
+): DemoPauseStore {
+  let paused = initialPaused;
+  return {
+    async getPaused() {
+      return paused;
+    },
+    async setPaused(next: boolean) {
+      paused = next;
+    },
+  };
+}
+
+export interface DemoLoopStatus {
+  running: boolean;
+  manualPaused: boolean;
+  idlePaused: boolean;
+  activeClients: number;
+}
+
 export interface DemoLoopHandle {
   start: () => void;
   stop: () => void;
+  getStatus: () => Promise<DemoLoopStatus>;
+  setManualPaused: (paused: boolean) => Promise<DemoLoopStatus>;
+  togglePause: () => Promise<DemoLoopStatus>;
 }
 
 /**
  * Drift-free demo simulator loop anchored to `plannedTime + tickMs`.
- * Only bowls when this instance holds the dedicated non-pooled PG advisory lock.
+ * - Only bowls when this instance holds the dedicated non-pooled PG advisory lock.
+ * - Reads/writes `manualPaused` via shared `pauseStore` (Redis in production so
+ *   `app-1` and `app-2` behind Caddy always share the exact same pause state).
+ * - Auto-Idle Guard: automatically pauses ticks when 0 WebSocket clients are connected
+ *   and resumes as soon as a client connects (unless manually paused).
  */
 export function createDemoSimulatorLoop(params: {
   lock: AdvisoryLockHandle;
   bowl: (matchId: string) => Promise<unknown>;
+  getActiveClientCount?: () => number;
+  pauseStore?: DemoPauseStore;
   matchId?: string;
   tickMs?: number;
 }): DemoLoopHandle {
   const matchId = params.matchId ?? "demo";
   const tickMs = params.tickMs ?? 2500;
+  const pauseStore = params.pauseStore ?? createInMemoryDemoPauseStore();
   let timer: NodeJS.Timeout | null = null;
   let running = false;
   let nextPlannedTime = 0;
+
+  const getStatus = async (): Promise<DemoLoopStatus> => {
+    const manualPaused = await pauseStore.getPaused();
+    const activeClients = params.getActiveClientCount
+      ? params.getActiveClientCount()
+      : 1;
+    const idlePaused = params.getActiveClientCount ? activeClients <= 0 : false;
+    return {
+      running: running && !manualPaused && !idlePaused,
+      manualPaused,
+      idlePaused,
+      activeClients,
+    };
+  };
 
   const scheduleNext = () => {
     if (!running) return;
@@ -471,7 +521,8 @@ export function createDemoSimulatorLoop(params: {
   const tick = async () => {
     if (!running) return;
     try {
-      if (params.lock.isLeader()) {
+      const status = await getStatus();
+      if (params.lock.isLeader() && !status.manualPaused && !status.idlePaused) {
         await params.bowl(matchId);
       }
     } catch (err) {
@@ -494,6 +545,16 @@ export function createDemoSimulatorLoop(params: {
         clearTimeout(timer);
         timer = null;
       }
+    },
+    getStatus,
+    setManualPaused: async (paused: boolean) => {
+      await pauseStore.setPaused(paused);
+      return getStatus();
+    },
+    togglePause: async () => {
+      const current = await pauseStore.getPaused();
+      await pauseStore.setPaused(!current);
+      return getStatus();
     },
   };
 }

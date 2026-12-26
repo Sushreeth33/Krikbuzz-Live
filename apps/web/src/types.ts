@@ -35,6 +35,10 @@ export interface MatchSnapshot {
   venue?: string;
   pitchNote?: string;
   squads?: MatchSquads;
+  bench?: {
+    teamA: SquadPlayer[];
+    teamB: SquadPlayer[];
+  };
 }
 
 export interface PredictionDto {

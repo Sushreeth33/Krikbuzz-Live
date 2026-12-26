@@ -58,7 +58,7 @@ export function AuthModal(props: {
             type="button"
             onClick={onClose}
             aria-label="Close sign in dialog"
-            className="rounded-lg px-2 py-1 text-sm text-[#64748B] hover:bg-[#F3F4F6] hover:text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+            className="rounded-lg px-2 py-1 text-sm text-[#64748B] hover:bg-[#F3F4F6] hover:text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563A8]"
           >
             ✕
           </button>
@@ -75,7 +75,7 @@ export function AuthModal(props: {
               }}
               className={`rounded-lg py-1.5 text-xs font-bold transition ${
                 mode === m
-                  ? "bg-white text-[#1D4ED8] shadow-xs"
+                  ? "bg-white text-[#2563A8] shadow-xs"
                   : "text-[#64748B] hover:text-[#0F172A]"
               }`}
             >
@@ -99,7 +99,7 @@ export function AuthModal(props: {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#2563A8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563A8]/25"
               />
             </div>
           )}
@@ -118,7 +118,7 @@ export function AuthModal(props: {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+              className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#2563A8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563A8]/25"
             />
           </div>
 
@@ -139,14 +139,14 @@ export function AuthModal(props: {
               }
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+              className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#2563A8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563A8]/25"
             />
           </div>
 
           {error && (
             <p
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-[#DC2626]"
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-[#B93A46]"
             >
               {error}
             </p>
@@ -155,7 +155,7 @@ export function AuthModal(props: {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl bg-[#1D4ED8] py-2.5 text-sm font-bold text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:opacity-50"
+            className="w-full rounded-xl bg-[#2563A8] py-2.5 text-sm font-bold text-white transition hover:bg-[#1E4E8C] focus:outline-none focus:ring-2 focus:ring-[#2563A8] disabled:opacity-50"
           >
             {busy
               ? "Please wait..."

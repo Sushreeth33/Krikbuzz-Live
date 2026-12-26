@@ -1,6 +1,7 @@
 export * from "./schemas.js";
 export * from "./cricket.js";
 export * from "./analytics.js";
+export * from "./commentary.js";
 
 export const HEALTH_STATUS_OK = "ok" as const;
 
@@ -41,6 +42,10 @@ export interface WsCommentaryUpdateEvent {
   ballSeq: number;
   commentary: string;
   commentarySource: "ai" | "template";
+  commentaryTranslations?: {
+    hi?: string;
+    te?: string;
+  };
 }
 
 export interface WsMatchResetEvent {

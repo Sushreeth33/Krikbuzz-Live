@@ -102,13 +102,13 @@ export function PredictTab(props: {
               Predict Next Over
             </h2>
             <p className="text-xs text-[#64748B]">
-              Exact = <strong className="text-[#1D4ED8]">10 pts</strong> ·
+              Exact = <strong className="text-[#2563A8]">10 pts</strong> ·
               Adjacent = <strong className="text-amber-700">3 pts</strong> ·
               Opposite = 0 pts
             </p>
           </div>
           {openWindow && (
-            <span className="shrink-0 rounded-full border border-[#1D4ED8]/30 bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-bold text-[#1D4ED8] tabular-nums">
+            <span className="shrink-0 rounded-full border border-[#2563A8]/30 bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-bold text-[#2563A8] tabular-nums">
               C{openWindow.cycle} · Inn {openWindow.innings}
             </span>
           )}
@@ -126,10 +126,10 @@ export function PredictTab(props: {
                 type="button"
                 onClick={() => setSelectedOver(ov)}
                 aria-pressed={activeOver === ov}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold tabular-nums transition focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold tabular-nums transition focus:outline-none focus:ring-2 focus:ring-[#2563A8] ${
                   activeOver === ov
-                    ? "bg-[#1D4ED8] text-white"
-                    : "border border-[#E5E7EB] bg-[#F3F4F6] text-[#0F172A] hover:border-[#1D4ED8]/50"
+                    ? "bg-[#2563A8] text-white"
+                    : "border border-[#E5E7EB] bg-[#F3F4F6] text-[#0F172A] hover:border-[#2563A8]/50"
                 }`}
               >
                 Over {ov}
@@ -145,7 +145,7 @@ export function PredictTab(props: {
               type="button"
               disabled={submitting || !isOnline || !openWindow}
               onClick={() => void handlePick(b.value)}
-              className="flex flex-col items-center rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-2 py-3 transition hover:border-[#1D4ED8] hover:bg-[#EFF6FF] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex flex-col items-center rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-2 py-3 transition hover:border-[#2563A8] hover:bg-[#EFF6FF] focus:outline-none focus:ring-2 focus:ring-[#2563A8] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span className="text-sm font-bold text-[#0F172A] tabular-nums">
                 {b.label}
@@ -162,7 +162,7 @@ export function PredictTab(props: {
             <button
               type="button"
               onClick={onRequireAuth}
-              className="font-bold text-[#1D4ED8] underline underline-offset-2 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+              className="font-bold text-[#2563A8] underline underline-offset-2 focus:outline-none focus:ring-2 focus:ring-[#2563A8]"
             >
               Sign in
             </button>{" "}
@@ -175,8 +175,8 @@ export function PredictTab(props: {
             role="status"
             className={`mt-3 rounded-lg border px-3 py-2 text-xs font-medium ${
               feedback.kind === "ok"
-                ? "border-[#1D4ED8]/30 bg-[#EFF6FF] text-[#1E40AF]"
-                : "border-red-200 bg-red-50 text-[#DC2626]"
+                ? "border-[#2563A8]/30 bg-[#EFF6FF] text-[#1E4E8C]"
+                : "border-red-200 bg-red-50 text-[#B93A46]"
             }`}
           >
             {feedback.text}
@@ -216,7 +216,7 @@ export function PredictTab(props: {
                       <span
                         className={
                           p.pointsAwarded === 10
-                            ? "text-[#1D4ED8]"
+                            ? "text-[#2563A8]"
                             : p.pointsAwarded === 3
                               ? "text-amber-700"
                               : "text-[#64748B]"
@@ -240,7 +240,7 @@ export function PredictTab(props: {
             Leaderboard (Cumulative)
           </h2>
           {viewerRank && (
-            <span className="text-xs font-bold text-[#1D4ED8] tabular-nums">
+            <span className="text-xs font-bold text-[#2563A8] tabular-nums">
               You: #{viewerRank.rank} ({viewerRank.totalPoints} pts)
             </span>
           )}
@@ -281,7 +281,7 @@ export function PredictTab(props: {
                       <td className="py-2 text-right text-[#64748B]">
                         {entry.exactCount}
                       </td>
-                      <td className="py-2 text-right font-bold text-[#1D4ED8]">
+                      <td className="py-2 text-right font-bold text-[#2563A8]">
                         {entry.totalPoints}
                       </td>
                     </tr>

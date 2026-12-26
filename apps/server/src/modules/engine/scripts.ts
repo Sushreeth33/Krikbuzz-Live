@@ -146,6 +146,21 @@ const TEAM_B_SQUAD: readonly SquadPlayer[] = [
   { name: "Umran Malik", role: "Bowler" },
 ];
 
+const TEAM_A_BENCH: readonly SquadPlayer[] = [
+  { name: "Prithvi Rao", role: "Batter" },
+  { name: "Tilak Varma", role: "All-Rounder" },
+  { name: "Dhruv Jurel", role: "Batter", isKeeper: true },
+  { name: "Avesh Khan", role: "Bowler" },
+];
+
+const TEAM_B_BENCH: readonly SquadPlayer[] = [
+  { name: "Devdutt Nair", role: "Batter" },
+  { name: "Washington Sundar", role: "All-Rounder" },
+  { name: "Jitesh Sharma", role: "Batter", isKeeper: true },
+  { name: "Mukesh Kumar", role: "Bowler" },
+  { name: "Harshit Rana", role: "Bowler" },
+];
+
 const VENUES: readonly { venue: string; pitchNote: string }[] = [
   {
     venue: "Wankhede Stadium, Mumbai",
@@ -191,6 +206,8 @@ export function getMatchMetadata(
     squads: {
       teamA: TEAM_A_SQUAD.map((p) => ({ ...p })),
       teamB: TEAM_B_SQUAD.map((p) => ({ ...p })),
+      benchA: TEAM_A_BENCH.map((p) => ({ ...p })),
+      benchB: TEAM_B_BENCH.map((p) => ({ ...p })),
     },
   };
 }

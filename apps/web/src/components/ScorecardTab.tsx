@@ -114,7 +114,7 @@ export function ScorecardTab(props: {
           role="tab"
           aria-selected={selectedInnings === 1}
           onClick={() => setSelectedInnings(1)}
-          className={`flex flex-col items-center rounded-xl px-3 py-2 text-center transition focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] ${
+          className={`flex flex-col items-center rounded-xl px-3 py-2 text-center transition focus:outline-none focus:ring-2 focus:ring-[#2563A8] ${
             selectedInnings === 1
               ? "bg-[#0F294A] text-white shadow-xs"
               : "bg-transparent text-[#0F172A] hover:bg-[#F3F4F6]"
@@ -133,7 +133,7 @@ export function ScorecardTab(props: {
           role="tab"
           aria-selected={selectedInnings === 2}
           onClick={() => setSelectedInnings(2)}
-          className={`flex flex-col items-center rounded-xl px-3 py-2 text-center transition focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] ${
+          className={`flex flex-col items-center rounded-xl px-3 py-2 text-center transition focus:outline-none focus:ring-2 focus:ring-[#2563A8] ${
             selectedInnings === 2
               ? "bg-[#0F294A] text-white shadow-xs"
               : "bg-transparent text-[#0F172A] hover:bg-[#F3F4F6]"
@@ -192,7 +192,7 @@ export function ScorecardTab(props: {
                         <div className="font-semibold text-[#0F172A]">
                           {bat.name}
                           {bat.isStriker && (
-                            <span className="ml-0.5 font-extrabold text-[#1D4ED8]">
+                            <span className="ml-0.5 font-extrabold text-[#2563A8]">
                               *
                             </span>
                           )}
@@ -201,7 +201,7 @@ export function ScorecardTab(props: {
                           className={`mt-0.5 text-[11px] ${
                             bat.isOut
                               ? "text-[#64748B]"
-                              : "font-medium text-[#1D4ED8]"
+                              : "font-medium text-[#2563A8]"
                           }`}
                         >
                           {bat.dismissalText}
@@ -242,12 +242,12 @@ export function ScorecardTab(props: {
                     </td>
                   </tr>
                   <tr className="border-t border-[#E5E7EB] bg-[#F1F5F9]">
-                    <td className="px-4 py-3 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
+                    <td className="px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#0F172A] dark:text-[#F8FAFC]">
                       Total
                     </td>
                     <td
                       colSpan={5}
-                      className="px-4 py-3 text-right text-sm font-extrabold text-[#0F172A]"
+                      className="px-4 py-3 text-right text-sm font-bold text-[#0F172A] tabular-nums dark:text-[#F8FAFC]"
                     >
                       {activeCard.totalRuns}/{activeCard.wickets}{" "}
                       <span className="text-xs font-semibold text-[#64748B]">
@@ -310,7 +310,7 @@ export function ScorecardTab(props: {
                           {bw.isCurrentBowler && (
                             <span
                               title="Current bowler"
-                              className="h-2 w-2 rounded-full bg-[#1D4ED8]"
+                              className="h-2 w-2 rounded-full bg-[#2563A8]"
                             />
                           )}
                           {bw.name}
@@ -342,6 +342,8 @@ export function ScorecardTab(props: {
             </div>
           </section>
 
+          {/* Fall of Wickets & Partnerships side-by-side on desktop */}
+          <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
           {/* Fall of Wickets Card */}
           <section aria-label="Fall of wickets" className="kb-card overflow-hidden">
             <div className="border-b border-[#E5E7EB] bg-[#F8FAFC] px-4 py-3">
@@ -408,7 +410,6 @@ export function ScorecardTab(props: {
                 const leftSharePct =
                   batSum > 0 ? Math.round((p.batter1Runs / batSum) * 100) : 50;
                 const rightSharePct = 100 - leftSharePct;
-                const showCurrentPill = p.isUnbroken && !activeCard.isComplete;
 
                 return (
                   <div
@@ -433,16 +434,11 @@ export function ScorecardTab(props: {
                     {/* Center Column: Total + Centered Split Horizontal Bar */}
                     <div className="flex flex-col items-center gap-1">
                       <div className="flex flex-wrap items-center justify-center gap-1 text-xs tabular-nums">
-                        <span className="font-extrabold text-amber-700">
+                        <span className="font-bold text-[#0F172A] dark:text-[#F8FAFC]">
                           {p.runs}
                           {p.isUnbroken ? "*" : ""}
                         </span>
                         <span className="text-[#64748B]">({p.balls})</span>
-                        {showCurrentPill && (
-                          <span className="rounded-full bg-[#EFF6FF] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#1D4ED8] ring-1 ring-[#1D4ED8]/25">
-                            Current
-                          </span>
-                        )}
                       </div>
 
                       {p.runs > 0 && (
@@ -452,11 +448,11 @@ export function ScorecardTab(props: {
                           aria-label={`${p.batter1} ${p.batter1Runs}, ${p.batter2} ${p.batter2Runs}`}
                         >
                           <div
-                            className="h-full bg-[#1D4ED8] transition-all duration-500"
+                            className="h-full bg-[#60A5FA] transition-all duration-500"
                             style={{ width: `${leftSharePct}%` }}
                           />
                           <div
-                            className="h-full bg-[#991B1B] transition-all duration-500"
+                            className="h-full bg-[#FCA5A5] transition-all duration-500"
                             style={{ width: `${rightSharePct}%` }}
                           />
                         </div>
@@ -486,6 +482,7 @@ export function ScorecardTab(props: {
               })}
             </div>
           </section>
+          </div>
         </>
       )}
     </div>

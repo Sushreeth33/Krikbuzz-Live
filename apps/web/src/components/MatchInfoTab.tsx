@@ -26,7 +26,9 @@ export function MatchInfoTab(props: {
     );
   }
 
-  const { match, scorecard, toss, venue, pitchNote, squads } = snapshot;
+  const { match, scorecard, toss, venue, pitchNote, squads, bench } = snapshot;
+  const benchA = bench?.teamA ?? squads?.benchA ?? [];
+  const benchB = bench?.teamB ?? squads?.benchB ?? [];
 
   const activePlayers = new Set<string>();
   if (scorecard.currentStriker) activePlayers.add(scorecard.currentStriker);
@@ -35,6 +37,7 @@ export function MatchInfoTab(props: {
 
   const renderSquadList = (
     players: SquadPlayer[] | undefined,
+    benchPlayers: SquadPlayer[],
     teamName: string,
     side: "a" | "b",
   ) => (
@@ -72,14 +75,14 @@ export function MatchInfoTab(props: {
                       <span
                         title="Currently at crease / bowling"
                         aria-label="Currently active"
-                        className="h-2 w-2 shrink-0 rounded-full bg-[#1D4ED8]"
+                        className="h-2 w-2 shrink-0 rounded-full bg-emerald-600"
                       />
                     )}
                     <span className="truncate text-sm font-medium text-[#0F172A]">
                       {player.name}
                     </span>
                     {badges.length > 0 && (
-                      <span className="shrink-0 rounded bg-[#EFF6FF] px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
+                      <span className="shrink-0 rounded bg-[#EFF6FF] px-1.5 py-0.5 text-[10px] font-bold text-[#2563A8]">
                         ({badges.join(", ")})
                       </span>
                     )}
@@ -93,6 +96,36 @@ export function MatchInfoTab(props: {
             );
           })}
         </ul>
+      )}
+
+      {benchPlayers.length > 0 && (
+        <div className="mt-4 border-t border-dashed border-[#CBD5E1] pt-3">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+            Bench
+          </p>
+          <ul className="divide-y divide-slate-100">
+            {benchPlayers.map((player) => (
+              <li
+                key={player.name}
+                className="flex items-center justify-between gap-2 py-2"
+              >
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-xs font-medium text-slate-600">
+                    {player.name}
+                  </span>
+                  {player.isKeeper && (
+                    <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#64748B]">
+                      (WK)
+                    </span>
+                  )}
+                </div>
+                <span className="shrink-0 rounded-full border border-[#E5E7EB] bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-medium text-[#64748B]">
+                  {player.role}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );
@@ -156,7 +189,7 @@ export function MatchInfoTab(props: {
             Playing XI
           </h2>
           <div className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
-            <span className="h-2 w-2 rounded-full bg-[#1D4ED8]" />
+            <span className="h-2 w-2 rounded-full bg-emerald-600" />
             <span>At crease / bowling</span>
           </div>
         </div>
@@ -195,14 +228,14 @@ export function MatchInfoTab(props: {
           {/* Mobile: active toggle team */}
           <div className="md:hidden">
             {selectedTeam === "a"
-              ? renderSquadList(squads?.teamA, match.teamA, "a")
-              : renderSquadList(squads?.teamB, match.teamB, "b")}
+              ? renderSquadList(squads?.teamA, benchA, match.teamA, "a")
+              : renderSquadList(squads?.teamB, benchB, match.teamB, "b")}
           </div>
 
           {/* Desktop: side-by-side */}
           <div className="hidden gap-6 md:grid md:grid-cols-2">
-            {renderSquadList(squads?.teamA, match.teamA, "a")}
-            {renderSquadList(squads?.teamB, match.teamB, "b")}
+            {renderSquadList(squads?.teamA, benchA, match.teamA, "a")}
+            {renderSquadList(squads?.teamB, benchB, match.teamB, "b")}
           </div>
         </div>
       </section>
