@@ -10,7 +10,7 @@ The backend is packaged as a **single stateless/failover-capable Node.js image**
 
 ```mermaid
 flowchart TD
-    Client["Mobile-First React PWA<br/>(localStorage Snapshot · Single SW [Workbox + Push] · Web Speech en-IN)"]
+    Client["Mobile-First React PWA<br/>(localStorage Snapshot · Single SW: Workbox + Push · Web Speech en-IN/hi-IN/te-IN)"]
     Caddy["Caddy Reverse Proxy<br/>(Single-Origin Auto-TLS · Static /dist · least_conn · Health Checks)"]
     App1["App Instance #1 (app-1)<br/>(Express + native ws + 1,000-Ball Ring + Gap Filler)<br/>★ Holds PG Advisory Lock → Simulator Leader"]
     App2["App Instance #2 (app-2)<br/>(Express + native ws + 1,000-Ball Ring + Gap Filler)<br/>Standby Leader (automatic failover if app-1 stops)"]
@@ -18,16 +18,16 @@ flowchart TD
     PG[("PostgreSQL 16<br/>• Durable Source of Truth (8 tables + schema_migrations)<br/>• Dedicated pg.Client Advisory Lock<br/>• ACID Balls, Predictions, Commentary Cache")]
     Ext["External Services<br/>• Gemini Flash-Lite Fallback Chain<br/>• W3C VAPID Web Push"]
 
-    Client <-->|Single-Origin HTTPS / WSS| Caddy
-    Caddy <-->|least_conn| App1
-    Caddy <-->|least_conn| App2
+    Client <-->|"Single-Origin HTTPS / WSS"| Caddy
+    Caddy <-->|"least_conn"| App1
+    Caddy <-->|"least_conn"| App2
 
-    App1 <-->|redisPub + redisSub| Redis
-    App2 <-->|redisPub + redisSub| Redis
+    App1 <-->|"redisPub + redisSub"| Redis
+    App2 <-->|"redisPub + redisSub"| Redis
     App1 <--> PG
     App2 <--> PG
-    App1 -.->|Async AI & Push| Ext
-    App2 -.->|Intent & Moderation| Ext
+    App1 -.->|"Async AI & Push"| Ext
+    App2 -.->|"Intent & Moderation"| Ext
 ```
 
 ### Runtime & Deployment Design

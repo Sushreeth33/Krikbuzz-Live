@@ -76,7 +76,7 @@ docker-compose.yml 5-container stack (caddy, app-1, app-2, postgres:16-alpine, r
 
 2. **Build the web PWA bundle & start all 5 containers:**
    ```bash
-   npm ci && npm run build -w @krikbuzz/web
+   npm ci && npm run build -w @krikbuzz/shared && npm run build -w @krikbuzz/web
    docker compose up --build -d
    ```
    The **advisory-locked migration runner** (`apps/server/src/db/migrate.ts`, tracked in `schema_migrations`, toggleable via `AUTO_MIGRATE=false`) is wired to run on startup for `apps/server/drizzle/*.sql` (`0000`, `0001`, `0002`, ...) in order without racing between `app-1` and `app-2`.
@@ -105,7 +105,7 @@ For local development without Docker: `npm run dev` (Vite on `:5173` proxying `/
 1. Provision an Ubuntu 22.04/24.04 VM (2 GB RAM) in **Mumbai or Hyderabad** for low remote p99 latency.
 2. Point a DNS `A` record to the VM IP and open ports `80` and `443`.
 3. Clone the repo, create `.env` with strong non-placeholder secrets and `SITE_ADDRESS=krikbuzz.yourdomain.com`.
-4. Run `npm ci && npm run build -w @krikbuzz/web`, `docker compose up --build -d` (verify migration logs on startup; run `0001`/`0002` via `psql` if upgrading an existing database and clear any stale `demo:manual_paused` Redis key), then seed once with `docker compose exec app-1 node apps/server/dist/db/seed.js`.
+4. Run `npm ci && npm run build -w @krikbuzz/shared && npm run build -w @krikbuzz/web`, `docker compose up --build -d` (verify migration logs on startup; run `0001`/`0002` via `psql` if upgrading an existing database and clear any stale `demo:manual_paused` Redis key), then seed once with `docker compose exec app-1 node apps/server/dist/db/seed.js`.
 5. Keep demo admin credentials in your submission notes only — never commit `.env` or hardcode passwords.
 
 ---
