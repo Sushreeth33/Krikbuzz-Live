@@ -426,36 +426,36 @@ export function ScoreboardHeader(props: {
 
                       <div className="mt-1 tabular-nums sm:mt-1.5">
                         {!isSecondInnings ? (
-                          <div className="flex flex-wrap items-baseline gap-x-1.5">
+                          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                             <span
-                              className={`text-lg tracking-tight sm:text-2xl lg:text-3xl ${team1ScoreCls}`}
+                              className={`whitespace-nowrap text-2xl leading-none tracking-tight sm:text-3xl lg:text-4xl ${team1ScoreCls}`}
                             >
                               {sc.totalRuns}/{sc.wickets}
                             </span>
-                            <span className="text-[11px] font-semibold text-[#64748B] sm:text-xs">
+                            <span className="text-xs font-semibold text-[#64748B] sm:text-sm">
                               ({sc.overs})
                             </span>
                           </div>
                         ) : snapshot?.firstInningsScore ? (
-                          <div className="flex flex-wrap items-baseline gap-x-1.5">
+                          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                             <span
-                              className={`text-lg tracking-tight sm:text-2xl lg:text-3xl ${team1ScoreCls}`}
+                              className={`whitespace-nowrap text-2xl leading-none tracking-tight sm:text-3xl lg:text-4xl ${team1ScoreCls}`}
                             >
                               {snapshot.firstInningsScore.totalRuns}/
                               {snapshot.firstInningsScore.wickets}
                             </span>
-                            <span className="text-[11px] font-semibold text-[#64748B] sm:text-xs">
+                            <span className="text-xs font-semibold text-[#64748B] sm:text-sm">
                               ({snapshot.firstInningsScore.overs})
                             </span>
                           </div>
                         ) : sc.target !== null ? (
-                          <div className="flex flex-wrap items-baseline gap-x-1.5">
+                          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                             <span
-                              className={`text-lg tracking-tight sm:text-2xl lg:text-3xl ${team1ScoreCls}`}
+                              className={`whitespace-nowrap text-2xl leading-none tracking-tight sm:text-3xl lg:text-4xl ${team1ScoreCls}`}
                             >
                               {sc.target - 1}
                             </span>
-                            <span className="text-[11px] font-semibold text-[#64748B] sm:text-xs">
+                            <span className="text-xs font-semibold text-[#64748B] sm:text-sm">
                               ({match.maxOvers}.0)
                             </span>
                           </div>
@@ -529,13 +529,13 @@ export function ScoreboardHeader(props: {
 
                       <div className="mt-1 tabular-nums sm:mt-1.5">
                         {isSecondInnings ? (
-                          <div className="flex flex-wrap items-baseline justify-end gap-x-1.5">
+                          <div className="flex flex-wrap items-baseline justify-end gap-x-1.5 gap-y-0.5">
                             <span
-                              className={`text-lg tracking-tight sm:text-2xl lg:text-3xl ${team2ScoreCls}`}
+                              className={`whitespace-nowrap text-2xl leading-none tracking-tight sm:text-3xl lg:text-4xl ${team2ScoreCls}`}
                             >
                               {sc.totalRuns}/{sc.wickets}
                             </span>
-                            <span className="text-[11px] font-semibold text-[#64748B] sm:text-xs">
+                            <span className="text-xs font-semibold text-[#64748B] sm:text-sm">
                               ({sc.overs})
                             </span>
                           </div>
