@@ -108,7 +108,7 @@ For local development without Docker: `npm run dev` (Vite on `:5173` proxying `/
 | :--- | :--- | :--- | :--- |
 | **Guest** | *(no login)* | *(none)* | Browse live scoreboard, Ask AI, Scorecard, Stats, read-only Chat, and Match Info |
 | **Fan** | *(self-signup)* | *(chosen at signup)* | Sign up instantly via the UI (`POST /api/auth/signup`, forces `role = 'fan'`) to predict and chat |
-| **Admin** | `admin@krikbuzz.local` *(default `ADMIN_EMAIL` in `.env.example`)* | `<provided-in-submission-form>` | Seeded from `.env` via `seed.js`; Pause/Resume `demo` and simulate balls on `sandbox` |
+| **Admin** | `admin@krikbuzz.local` *(default `ADMIN_EMAIL` in `.env.example`)* | `Sushreeth@4533` | Seeded from `.env` via `seed.js`; Pause/Resume `demo` and simulate balls on `sandbox` |
 
 The `demo` match runs live automatically on fresh boot. Authenticated admins can Pause/Resume it from the Live tab sidebar or trigger deterministic deliveries on `sandbox` via `POST /api/matches/:id/simulate`.
 
