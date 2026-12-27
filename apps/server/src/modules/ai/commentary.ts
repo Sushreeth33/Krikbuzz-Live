@@ -99,6 +99,28 @@ export interface CommentaryEnhancerDeps {
   ) => Promise<void> | void;
 }
 
+function decodeCachedCommentary(raw: string): {
+  en: string;
+  translations?: CommentaryTranslations;
+} {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = multilingualCommentarySchema.safeParse(JSON.parse(trimmed));
+      if (parsed.success) {
+        const hi = parsed.data.hi?.trim();
+        const te = parsed.data.te?.trim();
+        const translations =
+          hi || te ? { ...(hi ? { hi } : {}), ...(te ? { te } : {}) } : undefined;
+        return { en: parsed.data.en, translations };
+      }
+    } catch {
+      // Fall through to treating cached value as legacy plain-text English.
+    }
+  }
+  return { en: raw };
+}
+
 /**
  * Enhances a single ball's commentary asynchronously using `commentary_cache`
  * and Gemini 3.5 Flash-Lite (with one retry on transient failure).
@@ -111,14 +133,23 @@ export async function upgradeBallCommentary(
   const inputHash = computeBallInputHash(ball);
 
   // 1. Check commentary cache first (saves LLM calls across repeated match scripts).
-  const cached = await deps.store.getCachedLine(inputHash);
-  if (cached) {
-    await deps.store.updateBallCommentary(ball.matchId, ball.seq, cached, "ai");
+  // Supports both legacy plain-text English rows and JSON `{ en, hi, te }` bundles.
+  const cachedRaw = await deps.store.getCachedLine(inputHash);
+  if (cachedRaw) {
+    const cached = decodeCachedCommentary(cachedRaw);
+    await deps.store.updateBallCommentary(
+      ball.matchId,
+      ball.seq,
+      cached.en,
+      "ai",
+      cached.translations,
+    );
     await deps.publishEvent(ball.matchId, {
       type: "commentary_update",
       ballSeq: ball.seq,
-      commentary: cached,
+      commentary: cached.en,
       commentarySource: "ai",
+      ...(cached.translations ? { commentaryTranslations: cached.translations } : {}),
     });
     return { updated: true, source: "cache" };
   }
@@ -244,7 +275,10 @@ export async function upgradeBallCommentary(
         }
       }
 
-      await deps.store.saveCachedLine(inputHash, englishLine);
+      const cacheValue = translations
+        ? JSON.stringify({ en: englishLine, ...translations })
+        : englishLine;
+      await deps.store.saveCachedLine(inputHash, cacheValue);
       await deps.store.updateBallCommentary(
         ball.matchId,
         ball.seq,

@@ -16,7 +16,7 @@ export default defineConfig({
       manifest: {
         name: "Krikbuzz Live",
         short_name: "Krikbuzz",
-        description: "Real-time T20 cricket center with zero-gap live streaming, predictions, moderated fan chat, and zero-hallucination AI.",
+        description: "Real-time T5 cricket center with zero-gap live streaming, predictions, moderated fan chat, and deterministic stats & grounded AI.",
         theme_color: "#0F294A",
         background_color: "#F3F4F6",
         display: "standalone",

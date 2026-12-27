@@ -72,13 +72,7 @@ export class InvalidSimulationInputError extends Error {
   }
 }
 
-const BOWLER_CREDITED_DISMISSALS = new Set([
-  "bowled",
-  "caught",
-  "lbw",
-  "stumped",
-  "hit_wicket",
-]);
+const FREE_HIT_ALLOWED_DISMISSALS = new Set(["run_out"]);
 
 const INVALID_WIDE_DISMISSALS = new Set([
   "bowled",
@@ -284,11 +278,11 @@ export function createSimulatorService(
         : null;
 
       // Suppress incompatible scripted dismissals when override changes extraType
-      // or when the delivery is a free hit (only run_out allowed on a free hit).
+      // or when the delivery is a free hit (strict allowlist: only run_out allowed).
       if (isWicket && override?.isWicket === undefined && wicketType) {
         const wt = wicketType.trim().toLowerCase();
         const incompatible =
-          (isFreeHit && BOWLER_CREDITED_DISMISSALS.has(wt)) ||
+          (isFreeHit && !FREE_HIT_ALLOWED_DISMISSALS.has(wt)) ||
           (extraType === "wide" && INVALID_WIDE_DISMISSALS.has(wt)) ||
           (extraType === "noball" && INVALID_NOBALL_DISMISSALS.has(wt)) ||
           ((extraType === "bye" || extraType === "legbye") &&
@@ -299,12 +293,12 @@ export function createSimulatorService(
         }
       }
 
-      // Enforce free-hit rule on explicit overrides too.
-      if (isFreeHit && isWicket && wicketType) {
-        const wt = wicketType.trim().toLowerCase();
-        if (BOWLER_CREDITED_DISMISSALS.has(wt)) {
+      // Enforce strict free-hit allowlist on explicit overrides (only run_out is valid).
+      if (isFreeHit && isWicket) {
+        const wt = wicketType?.trim().toLowerCase() ?? "";
+        if (!FREE_HIT_ALLOWED_DISMISSALS.has(wt)) {
           throw new InvalidSimulationInputError(
-            `Dismissal "${wicketType}" is not allowed on a free hit (only run_out is valid).`,
+            `Dismissal "${wicketType ?? "unspecified"}" is not allowed on a free hit (only run_out is valid).`,
           );
         }
       }
@@ -350,6 +344,22 @@ export function createSimulatorService(
       }
       const bowler =
         override?.bowler ?? bowlingSquad[(currentOver - 1) % bowlingSquad.length]!;
+
+      if (override?.playerOut) {
+        if (!battingSquad.includes(override.playerOut)) {
+          throw new InvalidSimulationInputError(
+            `Unknown playerOut "${override.playerOut}" for batting team.`,
+          );
+        }
+        if (
+          override.playerOut !== resolvedStriker &&
+          override.playerOut !== resolvedNonStriker
+        ) {
+          throw new InvalidSimulationInputError(
+            `playerOut "${override.playerOut}" must be one of the batters at the crease ("${resolvedStriker}" or "${resolvedNonStriker}").`,
+          );
+        }
+      }
 
       const playerOut = isWicket
         ? override?.playerOut ??
