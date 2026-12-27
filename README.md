@@ -3,7 +3,7 @@
 **Live Demo:** https://krikbuzz-sushreeth.duckdns.org  
 *(HTTPS/WSS single-origin via Caddy on an Indian-region VM — baseline 50-client remote WSS p99: **313 ms**, 0 gaps / 0 dups)*
 
-Real-time rapid T5 cricket streaming center built as a **stateful, fault-tolerant streaming system first** and an AI application second. Single TypeScript monorepo (`packages/shared`, `apps/server`, `apps/web`) deployed as **5 Docker containers from 1 app image** behind Caddy with PostgreSQL advisory-lock leader failover, Redis Pub/Sub fan-out, and deterministic zero-hallucination AI.
+Real-time rapid T5 cricket streaming center built as a **stateful, fault-tolerant streaming system first** and an AI application second. Single TypeScript monorepo (`packages/shared`, `apps/server`, `apps/web`) deployed as **5 Docker containers (2 app replicas from 1 image, plus Caddy, PostgreSQL, and Redis)** behind Caddy with PostgreSQL advisory-lock leader failover, Redis Pub/Sub fan-out, and deterministic stats routing with grounded AI.
 
 ---
 
@@ -11,27 +11,27 @@ Real-time rapid T5 cricket streaming center built as a **stateful, fault-toleran
 
 ```mermaid
 flowchart TD
-    Client["Mobile-First React PWA\n(Full-Balls localStorage Snapshot · Single SW [Workbox + Push] · Voice Ask en-IN/hi-IN/te-IN)"]
-    Caddy["Caddy Reverse Proxy\n(Single-Origin Auto-TLS · Static /dist · least_conn · /api/health)"]
-    App1["app-1 (Leader / Standby)\n(Express + native ws + 1000-Ball Ring + Gap Filler)\nHolds PG Advisory Lock → Always-Live 2.5s Demo Loop"]
-    App2["app-2 (Standby / Leader)\n(Same Docker Image + 1000-Ball Ring + Gap Filler)\nAuto-takes lock in <3s if leader stops"]
-    Redis[("Redis 7\n• Pub/Sub: match:{id}:events\n• Lua RL: 5 msgs / 10s (TIME + unique members)\n• Ask Intent Cache (24h TTL) & Cluster WS Count")]
-    PG[("PostgreSQL 16 (8 Tables + schema_migrations)\n• Source of Truth + ACID monotonic seq\n• Dedicated pg.Client Advisory Lock\n• FOR SHARE / FOR UPDATE Prediction Locking")]
-    Ext["External Services\n• Gemini Flash-Lite Fallback Chain (thinking_level: MINIMAL)\n• W3C VAPID Web Push"]
+    Client["Mobile-First React PWA<br/>(Full-Balls localStorage Snapshot · Single SW: Workbox + Push · Voice Ask en-IN/hi-IN/te-IN)"]
+    Caddy["Caddy Reverse Proxy<br/>(Single-Origin Auto-TLS · Static /dist · least_conn · /api/health)"]
+    App1["app-1 (Leader / Standby)<br/>(Express + native ws + 1000-Ball Ring + Gap Filler)<br/>Holds PG Advisory Lock → Always-Live 2.5s Demo Loop"]
+    App2["app-2 (Standby / Leader)<br/>(Same Docker Image + 1000-Ball Ring + Gap Filler)<br/>Auto-takes lock in &lt;3s if leader stops"]
+    Redis[("Redis 7<br/>• Pub/Sub: match:{id}:events<br/>• Lua RL: 5 msgs / 10s (TIME + unique members)<br/>• Ask Intent Cache (24h TTL) &amp; Cluster WS Count")]
+    PG[("PostgreSQL 16 (8 Tables + schema_migrations)<br/>• Source of Truth + ACID monotonic seq<br/>• Dedicated pg.Client Advisory Lock<br/>• FOR SHARE / FOR UPDATE Prediction Locking")]
+    Ext["External Services<br/>• Gemini Flash-Lite Fallback Chain (thinking_level: MINIMAL)<br/>• W3C VAPID Web Push"]
 
-    Client <-->|Single-Origin HTTP(S) / WS(S)| Caddy
-    Caddy <-->|least_conn| App1
-    Caddy <-->|least_conn| App2
-    App1 <-->|redisPub + redisSub| Redis
-    App2 <-->|redisPub + redisSub| Redis
+    Client <-->|"Single-Origin HTTP(S) / WS(S)"| Caddy
+    Caddy <-->|"least_conn"| App1
+    Caddy <-->|"least_conn"| App2
+    App1 <-->|"redisPub + redisSub"| Redis
+    App2 <-->|"redisPub + redisSub"| Redis
     App1 <--> PG
     App2 <--> PG
-    App1 -.->|Commentary / Intent / Mod / Push| Ext
-    App2 -.->|Intent / Mod / Push| Ext
+    App1 -.->|"Commentary / Intent / Mod / Push"| Ext
+    App2 -.->|"Intent / Mod / Push"| Ext
 ```
 
 ### Core Engineering Guarantees
-- **Single-image dual-instance HA & always-live demo (G1):** Both `app-1` and `app-2` run the exact same image. Each opens one **dedicated, non-pooled `pg.Client`** (`apps/server/src/db/advisoryLock.ts`) attempting `pg_try_advisory_lock`. The demo simulator **defaults to always-live on fresh boot** and never pauses ball delivery when the leader has 0 local WebSocket clients (so viewers on the standby instance always receive live balls). Background AI commentary checks the **cluster-wide Redis viewer count** (`ws:clients:*`, TTL `15s`, deleted on shutdown). Admin Pause/Resume controls sync via Redis (`demo:manual_paused`) and are restricted to authenticated `admin` users (`401`/`403` otherwise); guests and fans see a read-only `"Match paused by admin"` notice when paused.
+- **Single-image dual-instance HA & always-live demo (G1):** Both `app-1` and `app-2` run the exact same image. Each opens one **dedicated, non-pooled `pg.Client`** (`apps/server/src/db/advisoryLock.ts`) attempting `pg_try_advisory_lock`. The demo simulator **defaults to running on fresh boot** and does not pause ball delivery when the leader has 0 local WebSocket clients (so viewers on the standby instance keep receiving live balls). Background AI commentary checks the **cluster-wide Redis viewer count** (`ws:clients:*`, TTL `15s`, deleted on shutdown). Admin Pause/Resume controls sync via Redis (`demo:manual_paused`) and are restricted to authenticated `admin` users (`401`/`403` otherwise); guests and fans see a read-only `"Match paused by admin"` notice when paused.
 - **Zero-gap, idempotent WebSocket streaming:** Native RFC 6455 `ws` server (never Socket.IO) with a per-hub **1,000-ball memory ring** warmed from PostgreSQL on boot, per-match promise queue with DB gap-filling (`seq > lastSeq + 1`), 4s DB reconciliation check, 100-ball paged DB replay with `bufferedAmount` backpressure checks, synchronous single-tick ring-to-live handoff, 30s `ping`/`pong`, and a **1 MB** `bufferedAmount` cutoff. Connections for unknown `matchId`s close with code `1008` without creating hub state or polling loops. Explicit `since` replay gaps up to **`WS_MAX_REPLAY_GAP = 5,000`** page cleanly from PostgreSQL; gaps beyond 5,000 emit **only** `match_reset` (no ring dump) so clients resync cleanly via HTTP snapshot. Clients reset their WS `seq` cursor on match switch and loop `GET /balls` while `hasMore === true`.
 - **Atomic concurrency, validation & security:**
   - Async Node `crypto.scrypt` password hashing (per-user salt + `timingSafeEqual`), pinned `HS256` JWTs (**`24h`** default expiry, configurable via `JWT_EXPIRES_IN`), live DB user/role verification on `requireAuth` (demoted/deleted admins lose access immediately without waiting for token expiry), hardcoded `role = 'fan'` on signup (duplicate emails return `409`), and production boot refusal for missing, short (`< 24` chars), or placeholder `JWT_SECRET` values (including `.env.example` placeholders).
@@ -41,7 +41,7 @@ flowchart TD
   - **Merged-ball validation & free-hit rule:** `simulator.ts` clears conflicting scripted fields on override `extraType`, validates the final merged ball against `simulateBallOverrideSchema`, verifies overridden `striker`/`nonStriker`/`bowler` against active team rosters (`400` for unknown players), and enforces cricket **free-hit rules** after no-balls (persisting across sequential wides/no-balls until a legal delivery; only `run_out` allowed on a free hit). No-ball template commentary never contradicts the scoring engine.
   - Unknown `matchId` returns **`404`** (never `500`) across matches, chat, and leaderboard endpoints. Leaderboard responses cache for 10s (invalidated immediately on `leaderboard_update`).
   - Web Push subscription endpoint allowlist enforces `https:` and recognized push service hostnames (`fcm.googleapis.com`, `android.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com`) to prevent SSRF (`400` otherwise).
-- **Zero-hallucination AI & moderation:**
+- **Grounded AI & moderation:**
   - **Deterministic Ask + Structured Intent Classification:** Out-of-scope/historical queries (`"IPL history of sixes"`, `"all time record"`, `"last season"`, weather, prompt injection) are refused before broad regexes. Dynamic team scope (`Mumbai` / `MM`), innings scope (`innings 1/2`, `"this innings"`), over scope (`"this over"`, `"over N"`), unknown-player lineup guards (`"Kohli"`), match-wide player stats, win probability, balls left, and wickets lost all resolve deterministically with zero Gemini key. **Hindi (Devanagari + Hinglish)** and **Telugu (script + romanized)** voice queries also route deterministically with localized replies. When unmatched, Gemini is called **strictly** for structured `{ intent, player, over }` JSON validated via `parsedIntentSchema` and cached in Redis (`intentCache`; `unknown` is never cached).
   - **Numeric Grounding Verification:** `verifyGeneratedNumbers()` extracts every numeric/score/over token from LLM-generated commentary and innings summaries and checks it against the verified facts allowlist; any invented number causes the output to be discarded in favor of the deterministic template.
   - **2-Tier Chat Moderation:** Tier 1 normalizes obfuscated spacing (`chu tiya`, `f u c k`, `m c`), leetspeak (`m@darchod`, `sh1t`), Devanagari abuse, and Telugu (romanized + script) abuse without cross-word space stripping (so phrases like `"what a grand innings"` and `"Brandish the bat!"` pass cleanly, and benign casual `"bc"` usage is allowed). Tier 2 makes a **single-model attempt** (`maxModels: 1`, `1.5s` timeout, `skipCooldownOnTimeout: true`) so moderation timeouts never poison the shared Gemini cooldown, and **fails closed** on high-risk borderline tokens if Gemini times out.
@@ -79,7 +79,15 @@ docker-compose.yml 5-container stack (caddy, app-1, app-2, postgres:16-alpine, r
    npm run build -w @krikbuzz/web
    docker compose up --build -d
    ```
-   On startup, the **advisory-locked migration runner** (`apps/server/src/db/migrate.ts`, tracked in `schema_migrations`, toggleable via `AUTO_MIGRATE=false`) automatically applies `apps/server/drizzle/*.sql` (`0000`, `0001`, `0002`, ...) in order without racing between `app-1` and `app-2`.
+   The **advisory-locked migration runner** (`apps/server/src/db/migrate.ts`, tracked in `schema_migrations`, toggleable via `AUTO_MIGRATE=false`) is wired to run on startup for `apps/server/drizzle/*.sql` (`0000`, `0001`, `0002`, ...) in order without racing between `app-1` and `app-2`.
+
+   *Upgrading an existing Docker volume?* If logs show `column "translations" does not exist` or the demo stays paused from an older run, apply the idempotent SQL files, clear the stale pause key, and restart the app containers:
+   ```bash
+   docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < apps/server/drizzle/0001_prediction_indexes.sql
+   docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < apps/server/drizzle/0002_ball_translations.sql
+   docker compose exec redis redis-cli DEL demo:manual_paused
+   docker compose restart app-1 app-2
+   ```
 
 3. **Seed `demo`, `sandbox`, and admin user** *(separate manual CLI step)*:
    ```bash
@@ -97,7 +105,7 @@ For local development without Docker: `npm run dev` (Vite on `:5173` proxying `/
 1. Provision an Ubuntu 22.04/24.04 VM (2 GB RAM) in **Mumbai or Hyderabad** for low remote p99 latency.
 2. Point a DNS `A` record to the VM IP and open ports `80` and `443`.
 3. Clone the repo, create `.env` with strong non-placeholder secrets and `SITE_ADDRESS=krikbuzz.yourdomain.com`.
-4. Run `npm ci && npm run build -w @krikbuzz/web`, `docker compose up --build -d` (migrations auto-run via advisory lock), then seed once with `docker compose exec app-1 node apps/server/dist/db/seed.js`.
+4. Run `npm ci && npm run build -w @krikbuzz/web`, `docker compose up --build -d` (verify migration logs on startup; run `0001`/`0002` via `psql` if upgrading an existing database and clear any stale `demo:manual_paused` Redis key), then seed once with `docker compose exec app-1 node apps/server/dist/db/seed.js`.
 5. Keep demo admin credentials in your submission notes only — never commit `.env` or hardcode passwords.
 
 ---
