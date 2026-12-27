@@ -60,10 +60,6 @@ export function useMatchSocket(params: {
   }, [initialSeq]);
 
   useEffect(() => {
-    lastSeqRef.current = initialSeq;
-  }, [matchId]);
-
-  useEffect(() => {
     if (!enabled) return;
     if (!isOnline) {
       setStatus("offline");

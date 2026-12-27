@@ -116,6 +116,16 @@ export function createPushRouter(deps: {
           return;
         }
 
+        if (store.matchExists) {
+          const exists = await store.matchExists(parsed.data.matchId);
+          if (!exists) {
+            res
+              .status(404)
+              .json({ error: `Match "${parsed.data.matchId}" not found` });
+            return;
+          }
+        }
+
         const saved = await store.upsert({
           userId: req.user!.id,
           matchId: parsed.data.matchId,

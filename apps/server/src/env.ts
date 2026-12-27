@@ -10,7 +10,16 @@ const PLACEHOLDER_SECRET_FRAGMENTS = [
   "change-me",
   "placeholder",
   "dev-secret",
+  "replace_with",
 ];
+
+export function assertSafeAdminPassword(password: string): void {
+  if (password.toLowerCase().includes("replace_with")) {
+    throw new Error(
+      'FATAL: ADMIN_PASSWORD must not contain placeholder text ("replace_with").',
+    );
+  }
+}
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -72,6 +81,9 @@ export function parseEnv(raw: NodeJS.ProcessEnv): AppEnv {
       throw new Error(
         "FATAL: JWT_SECRET must be at least 24 characters and must not be a placeholder/default secret in production.",
       );
+    }
+    if (parsed.ADMIN_PASSWORD) {
+      assertSafeAdminPassword(parsed.ADMIN_PASSWORD);
     }
   }
   return parsed;

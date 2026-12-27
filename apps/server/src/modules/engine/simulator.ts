@@ -343,6 +343,11 @@ export function createSimulatorService(
 
       const resolvedStriker = override?.striker ?? striker;
       const resolvedNonStriker = override?.nonStriker ?? nonStriker;
+      if (resolvedStriker === resolvedNonStriker) {
+        throw new InvalidSimulationInputError(
+          `Striker and non-striker cannot be the same player ("${resolvedStriker}").`,
+        );
+      }
       const bowler =
         override?.bowler ?? bowlingSquad[(currentOver - 1) % bowlingSquad.length]!;
 

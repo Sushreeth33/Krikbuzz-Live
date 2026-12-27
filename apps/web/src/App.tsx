@@ -557,9 +557,14 @@ export default function App() {
       <ScoreboardHeader
         matchId={matchId}
         onSelectMatch={(id) => {
+          if (id === matchId) return;
           setMatchId(id);
+          setSnapshot(null);
+          setLatestSummary(null);
           setBalls([]);
           setChatMessages([]);
+          setError(null);
+          setLoading(true);
         }}
         snapshot={snapshot}
         socketStatus={socketStatus}

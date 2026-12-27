@@ -2,10 +2,11 @@ import * as webpush from "web-push";
 import { and, eq } from "drizzle-orm";
 import type { BallRecord } from "@krikbuzz/shared";
 import type { AppDatabase } from "../../db/index.js";
-import { pushSubscriptions } from "../../db/schema.js";
+import { matches, pushSubscriptions } from "../../db/schema.js";
 
 // Chunk size for parallel Web Push delivery via Promise.allSettled.
 export const PUSH_BATCH_SIZE = 25;
+export const TEST_PUSH_TIMEOUT_MS = 3_000;
 
 // Per-ball deduplication (`matchId:seq`) — NO time throttle so consecutive
 // wickets bowled 2.5s apart in rapid T5 overs all notify subscribers.
@@ -27,6 +28,7 @@ export interface PushSubscriptionRecord {
 }
 
 export interface PushSubscriptionStore {
+  matchExists?(matchId: string): Promise<boolean>;
   upsert(input: {
     userId: string;
     matchId: string;
@@ -60,6 +62,15 @@ export function createPgPushSubscriptionStore(
   });
 
   return {
+    async matchExists(matchId) {
+      const [row] = await db
+        .select({ id: matches.id })
+        .from(matches)
+        .where(eq(matches.id, matchId))
+        .limit(1);
+      return Boolean(row);
+    },
+
     async upsert(input) {
       const [row] = await db
         .insert(pushSubscriptions)
@@ -167,6 +178,7 @@ export function createWebPushSender(options: {
       if (!enabled) return;
       await webpush.sendNotification(subscription, payload, {
         TTL: 60,
+        timeout: TEST_PUSH_TIMEOUT_MS,
       });
     },
   };
@@ -182,6 +194,7 @@ export async function sendTestPushNotification(
   sender: PushSender,
   store: PushSubscriptionStore,
   sub: PushSubscriptionRecord,
+  timeoutMs = TEST_PUSH_TIMEOUT_MS,
 ): Promise<boolean> {
   if (!sender.enabled) return false;
   const payload = JSON.stringify({
@@ -193,21 +206,39 @@ export async function sendTestPushNotification(
     url: `/?matchId=${encodeURIComponent(sub.matchId)}`,
   });
 
+  let timer: NodeJS.Timeout | undefined;
   try {
-    await sender.send(
+    const sendPromise = sender.send(
       {
         endpoint: sub.endpoint,
         keys: { p256dh: sub.p256dh, auth: sub.auth },
       },
       payload,
     );
+    // Attach a no-op handler so a late rejection after timeout never crashes Node.
+    sendPromise.catch(() => {});
+
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(`Test push timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      timer.unref?.();
+    });
+
+    await Promise.race([sendPromise, timeoutPromise]);
     return true;
   } catch (err) {
     const status = getHttpStatusCode(err);
+    console.warn(
+      `[web-push] test push failed (match=${sub.matchId}${status ? `, status=${status}` : ""}):`,
+      err instanceof Error ? err.message : err,
+    );
     if (status === 404 || status === 410) {
       await store.deleteByEndpoint(sub.endpoint);
     }
     return false;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 

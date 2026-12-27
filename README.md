@@ -35,7 +35,7 @@ flowchart TD
 - **Zero-gap, idempotent WebSocket streaming:** Native RFC 6455 `ws` server (never Socket.IO) with a per-hub **1,000-ball memory ring** warmed from PostgreSQL on boot, per-match promise queue with DB gap-filling (`seq > lastSeq + 1`), 4s DB reconciliation check, 100-ball paged DB replay with `bufferedAmount` backpressure checks, synchronous single-tick ring-to-live handoff, 30s `ping`/`pong`, and a **1 MB** `bufferedAmount` cutoff. Connections for unknown `matchId`s close with code `1008` without creating hub state or polling loops. Explicit `since` replay gaps up to **`WS_MAX_REPLAY_GAP = 5,000`** page cleanly from PostgreSQL; gaps beyond 5,000 emit **only** `match_reset` (no ring dump) so clients resync cleanly via HTTP snapshot. Clients reset their WS `seq` cursor on match switch and loop `GET /balls` while `hasMore === true`.
 - **Atomic concurrency, validation & security:**
   - Async Node `crypto.scrypt` password hashing (per-user salt + `timingSafeEqual`), pinned `HS256` JWTs (**`24h`** default expiry, configurable via `JWT_EXPIRES_IN`), live DB user/role verification on `requireAuth` (demoted/deleted admins lose access immediately without waiting for token expiry), hardcoded `role = 'fan'` on signup (duplicate emails return `409`), and production boot refusal for missing, short (`< 24` chars), or placeholder `JWT_SECRET` values (including `.env.example` placeholders).
-  - `docker-compose.yml` requires `POSTGRES_PASSWORD` and `JWT_SECRET` explicitly with zero hardcoded defaults.
+  - `docker-compose.yml` requires `POSTGRES_PASSWORD`, `JWT_SECRET`, and `ADMIN_PASSWORD` explicitly with zero hardcoded defaults.
   - `app.set("trust proxy", 1)` for real client IP limiting behind Caddy; signup rate limit defaults to **`100 / 15 min`** (counted **after** Zod validation so typos don't burn quota); periodic `.unref()` TTL pruning on all in-memory rate-limiter `Map`s.
   - Strict **next-open-over** prediction locking (`.for('share')` vs `.for('update')`), settled in a single set-based SQL `UPDATE ... CASE` statement with composite DB indexes (`0001_prediction_indexes.sql`).
   - **Merged-ball validation & free-hit rule:** `simulator.ts` clears conflicting scripted fields on override `extraType`, validates the final merged ball against `simulateBallOverrideSchema`, verifies overridden `striker`/`nonStriker`/`bowler` against active team rosters (`400` for unknown players), and enforces cricket **free-hit rules** after no-balls (persisting across sequential wides/no-balls until a legal delivery; only `run_out` allowed on a free hit). No-ball template commentary never contradicts the scoring engine.
@@ -72,7 +72,7 @@ docker-compose.yml 5-container stack (caddy, app-1, app-2, postgres:16-alpine, r
    ```bash
    cp .env.example .env
    ```
-   Set strong values for `POSTGRES_PASSWORD` (matching `DATABASE_URL`), `JWT_SECRET` (minimum 24 chars, non-placeholder), `ADMIN_EMAIL`, and `ADMIN_PASSWORD`. Optionally add `GEMINI_API_KEY` and VAPID keys (`npx web-push generate-vapid-keys`). Keep `SITE_ADDRESS=:80` for local HTTP.
+   Set strong values for `POSTGRES_PASSWORD` (matching `DATABASE_URL`), `JWT_SECRET` (minimum 24 chars, non-placeholder), `ADMIN_EMAIL`, and `ADMIN_PASSWORD` (required by `docker-compose.yml`; neither `JWT_SECRET` nor `ADMIN_PASSWORD` may contain `replace_with`). Optionally add `GEMINI_API_KEY` and VAPID keys (`npx web-push generate-vapid-keys`). Keep `SITE_ADDRESS=:80` for local HTTP.
 
 2. **Build the web PWA bundle & start all 5 containers:**
    ```bash

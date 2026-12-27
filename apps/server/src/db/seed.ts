@@ -2,7 +2,7 @@ import dns from "node:dns";
 dns.setDefaultResultOrder("ipv4first");
 
 import { eq } from "drizzle-orm";
-import { env } from "../env.js";
+import { assertSafeAdminPassword, env } from "../env.js";
 import { closeDbPool, db } from "./index.js";
 import { matches, users } from "./schema.js";
 import { hashPassword } from "../modules/auth/password.js";
@@ -58,6 +58,8 @@ async function seedAdmin(): Promise<void> {
     );
     return;
   }
+
+  assertSafeAdminPassword(env.ADMIN_PASSWORD);
 
   const email = env.ADMIN_EMAIL.trim().toLowerCase();
   const existing = await db
