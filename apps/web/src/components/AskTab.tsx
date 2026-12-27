@@ -5,6 +5,7 @@ import {
   createVoiceRecognizer,
   getActiveVoiceLocale,
   getSpeechRecognitionCtor,
+  getVoiceLocale,
   type VoiceRecognizerController,
 } from "../utils/voiceQuery";
 
@@ -150,7 +151,9 @@ export function AskTab(props: {
 
     stopSpeaking();
     const utterance = new SpeechSynthesisUtterance(item.result.answer);
-    utterance.lang = getActiveVoiceLocale();
+    // Match SpeechSynthesis locale strictly to the returned answer's language
+    // (falling back to en-IN whenever the answer itself is English).
+    utterance.lang = getVoiceLocale(item.result.language ?? "en");
     utterance.onend = () => setSpeakingId(null);
     utterance.onerror = () => setSpeakingId(null);
     setSpeakingId(item.id);

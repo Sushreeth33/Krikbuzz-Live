@@ -26,7 +26,20 @@ export interface AuthConfig {
   signupRateLimitWindowMs?: number;
 }
 
-export function createAuthMiddleware(jwtSecret: string) {
+export interface AuthMiddlewareOptions {
+  /**
+   * Optional live DB lookup to verify user still exists and enforce current role
+   * so demoted or deleted admins cannot retain privileges until token expiry.
+   */
+  resolveUser?: (
+    userId: string,
+  ) => Promise<{ id: string; role: "fan" | "admin"; name?: string; email?: string } | null>;
+}
+
+export function createAuthMiddleware(
+  jwtSecret: string,
+  options?: AuthMiddlewareOptions,
+) {
   const requireAuth = (
     req: AuthenticatedRequest,
     res: Response,
@@ -44,12 +57,38 @@ export function createAuthMiddleware(jwtSecret: string) {
       return;
     }
 
+    let decoded: AuthUser;
     try {
-      req.user = verifyAuthToken(token, jwtSecret);
-      next();
+      decoded = verifyAuthToken(token, jwtSecret);
     } catch {
       res.status(401).json({ error: "Invalid or expired token" });
+      return;
     }
+
+    if (!options?.resolveUser) {
+      req.user = decoded;
+      next();
+      return;
+    }
+
+    void options
+      .resolveUser(decoded.id)
+      .then((liveUser) => {
+        if (!liveUser) {
+          res.status(401).json({ error: "Account no longer active" });
+          return;
+        }
+        req.user = {
+          ...decoded,
+          role: liveUser.role,
+          ...(liveUser.name ? { name: liveUser.name } : {}),
+          ...(liveUser.email ? { email: liveUser.email } : {}),
+        };
+        next();
+      })
+      .catch(() => {
+        res.status(503).json({ error: "Unable to verify session right now" });
+      });
   };
 
   const requireAdmin = (

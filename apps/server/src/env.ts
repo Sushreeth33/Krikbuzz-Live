@@ -22,7 +22,11 @@ const envSchema = z.object({
     .default("postgresql://krikbuzz:krikbuzz@localhost:5432/krikbuzz"),
   REDIS_URL: z.string().url().default("redis://localhost:6379"),
   JWT_SECRET: z.string().min(16).default(DEV_FALLBACK_JWT_SECRET),
-  JWT_EXPIRES_IN: z.string().min(1).default("7d"),
+  JWT_EXPIRES_IN: z.string().min(1).default("24h"),
+  AUTO_MIGRATE: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
   SIGNUP_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
   SIGNUP_RATE_LIMIT_WINDOW_MS: z.coerce
     .number()

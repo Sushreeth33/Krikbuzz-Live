@@ -7,8 +7,8 @@ import { createAuthMiddleware } from "../src/modules/auth/routes.js";
 import { signAuthToken } from "../src/modules/auth/jwt.js";
 import { createPushRouter } from "../src/modules/push/routes.js";
 import {
-  PUSH_THROTTLE_MS,
   broadcastWicketPush,
+  clearSentWicketPushKeys,
   type PushSender,
   type PushSubscriptionRecord,
   type PushSubscriptionStore,
@@ -139,7 +139,8 @@ describe("Milestone 6: Wicket Web Push Routes & Throttling", () => {
     expect(byEndpoint.size).toBe(0);
   });
 
-  it("deduplicates identical matchId:seq, applies short 5s guard, and auto-deletes 404/410 endpoints", async () => {
+  it("deduplicates identical matchId:seq, sends consecutive wickets 2.5s apart, and auto-deletes 404/410 endpoints", async () => {
+    clearSentWicketPushKeys();
     const { store, byEndpoint } = createInMemoryPushStore();
     await store.upsert({
       userId: crypto.randomUUID(),
@@ -189,8 +190,8 @@ describe("Milestone 6: Wicket Web Push Routes & Throttling", () => {
     });
     expect(dup).toEqual({ sent: 0, throttled: 1, deleted: 0 });
 
-    // Within 5s short guard -> throttled for different seq
-    const t1 = new Date(t0.getTime() + 2_000);
+    // Consecutive wicket just 2.5s later (different seq) -> SENT immediately!
+    const t1 = new Date(t0.getTime() + 2_500);
     const second = await broadcastWicketPush({
       ball: makeWicketBall(6),
       scoreLabel: "24/2 (1.0)",
@@ -198,10 +199,10 @@ describe("Milestone 6: Wicket Web Push Routes & Throttling", () => {
       store,
       now: t1,
     });
-    expect(second).toEqual({ sent: 0, throttled: 1, deleted: 0 });
+    expect(second).toEqual({ sent: 1, throttled: 0, deleted: 0 });
 
-    // After 5s guard -> next wicket in 5-over demo IS sent!
-    const t2 = new Date(t0.getTime() + PUSH_THROTTLE_MS + 1_000);
+    // Third wicket -> also SENT!
+    const t2 = new Date(t0.getTime() + 5_000);
     const third = await broadcastWicketPush({
       ball: makeWicketBall(10),
       scoreLabel: "32/3 (1.4)",

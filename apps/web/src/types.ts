@@ -66,7 +66,8 @@ export interface LeaderboardEntryDto {
 export interface AskResponseDto {
   answer: string;
   intent: string;
-  source: "regex" | "gemini" | "cache";
+  source: "regex" | "gemini" | "cache" | "gemini_fallback";
+  language?: "en" | "hi" | "te";
 }
 
 export interface StoredAuth {

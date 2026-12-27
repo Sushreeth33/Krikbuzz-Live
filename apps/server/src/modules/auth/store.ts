@@ -10,6 +10,7 @@ export interface StoredUser extends AuthUser {
 
 export interface UserStore {
   findByEmail(email: string): Promise<StoredUser | null>;
+  findById?(id: string): Promise<StoredUser | null>;
   createUser(input: {
     email: string;
     passwordHash: string;
@@ -35,6 +36,24 @@ export function createPgUserStore(db: AppDatabase): UserStore {
         .select()
         .from(users)
         .where(eq(users.email, normalized))
+        .limit(1);
+      const row = rows[0];
+      if (!row) return null;
+      return {
+        id: row.id,
+        email: row.email,
+        name: row.name,
+        role: row.role === "admin" ? "admin" : "fan",
+        passwordHash: row.passwordHash,
+        createdAt: row.createdAt,
+      };
+    },
+
+    async findById(id: string): Promise<StoredUser | null> {
+      const rows = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, id))
         .limit(1);
       const row = rows[0];
       if (!row) return null;

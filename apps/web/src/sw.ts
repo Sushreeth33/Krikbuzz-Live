@@ -1,6 +1,10 @@
 /// <reference lib="webworker" />
 import { clientsClaim } from "workbox-core";
-import { precacheAndRoute, cleanupOutdatedCaches } from "workbox-precaching";
+import {
+  precacheAndRoute,
+  cleanupOutdatedCaches,
+  matchPrecache,
+} from "workbox-precaching";
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
@@ -10,7 +14,26 @@ clientsClaim();
 cleanupOutdatedCaches();
 
 // Precache only the built app shell. Never cache /api/health, /api/*, or /ws.
-precacheAndRoute(self.__WB_MANIFEST);
+precacheAndRoute(self.__WB_MANIFEST, {
+  ignoreURLParametersMatching: [/^matchId$/],
+});
+
+// Ensure offline navigations with query strings (e.g., `/?matchId=sandbox`)
+// resolve cleanly to the cached `index.html` app shell.
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.mode !== "navigate") return;
+
+  const url = new URL(req.url);
+  if (url.pathname.startsWith("/api/") || url.pathname === "/ws") return;
+
+  event.respondWith(
+    fetch(req).catch(async () => {
+      const cached = await matchPrecache("/index.html");
+      return cached ?? (await matchPrecache("index.html")) ?? Response.error();
+    }),
+  );
+});
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") {
@@ -25,6 +48,8 @@ self.addEventListener("push", (event) => {
     title?: string;
     body?: string;
     tag?: string;
+    icon?: string;
+    badge?: string;
     url?: string;
   } = {};
 
@@ -38,8 +63,8 @@ self.addEventListener("push", (event) => {
   const options: NotificationOptions = {
     body: data.body ?? "Match update available.",
     tag: data.tag ?? "krikbuzz-wicket",
-    icon: "/icon-192.svg",
-    badge: "/icon-192.svg",
+    icon: data.icon ?? "/icon-192.png",
+    badge: data.badge ?? "/badge-96.png",
     data: { url: data.url ?? "/" },
   };
 
@@ -56,6 +81,10 @@ self.addEventListener("notificationclick", (event) => {
       .matchAll({ type: "window", includeUncontrolled: true })
       .then((windowClients) => {
         for (const client of windowClients) {
+          if ("navigate" in client && "focus" in client) {
+            void client.navigate(targetUrl);
+            return client.focus();
+          }
           if ("focus" in client) {
             return client.focus();
           }

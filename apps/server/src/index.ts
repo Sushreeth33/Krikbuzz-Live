@@ -14,6 +14,7 @@ import {
 import { env } from "./env.js";
 import { closeDbPool, db } from "./db/index.js";
 import { createAdvisoryLock } from "./db/advisoryLock.js";
+import { runStartupMigrations } from "./db/migrate.js";
 import { createRedisClients } from "./redis/index.js";
 import { createAuthMiddleware, createAuthRouter } from "./modules/auth/routes.js";
 import { createPgUserStore } from "./modules/auth/store.js";
@@ -140,6 +141,20 @@ export function createHttpAndWsServer(
 }
 
 async function startServer(): Promise<void> {
+  if (env.AUTO_MIGRATE && env.DATABASE_URL) {
+    try {
+      const mig = await runStartupMigrations({ databaseUrl: env.DATABASE_URL });
+      if (mig.applied.length > 0) {
+        console.log(`[migrate] applied: ${mig.applied.join(", ")}`);
+      }
+    } catch (err) {
+      console.warn(
+        "[migrate] startup migration failed:",
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+
   const redis = createRedisClients(env.REDIS_URL);
   const advisoryLock = createAdvisoryLock(env.DATABASE_URL);
   const hub = new WsHub({
@@ -177,7 +192,13 @@ async function startServer(): Promise<void> {
   }
 
   const userStore = createPgUserStore(db);
-  const { requireAuth, requireAdmin } = createAuthMiddleware(env.JWT_SECRET);
+  const { requireAuth, requireAdmin } = createAuthMiddleware(env.JWT_SECRET, {
+    resolveUser: async (userId) => {
+      if (!userStore.findById) return null;
+      const u = await userStore.findById(userId);
+      return u ? { id: u.id, role: u.role, name: u.name, email: u.email } : null;
+    },
+  });
   const authRouter = createAuthRouter(userStore, {
     jwtSecret: env.JWT_SECRET,
     jwtExpiresIn: env.JWT_EXPIRES_IN,

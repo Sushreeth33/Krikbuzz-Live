@@ -117,7 +117,22 @@ export function isNextDeliveryFreeHit(
   return false;
 }
 
-export function mapBallRow(row: typeof balls.$inferSelect): BallRecord {
+export function mapBallRow(
+  row: Omit<typeof balls.$inferSelect, "translations"> & {
+    translations?: unknown;
+  },
+): BallRecord {
+  const rawTrans = row.translations;
+  const commentaryTranslations =
+    rawTrans && typeof rawTrans === "object" && !Array.isArray(rawTrans)
+      ? (() => {
+          const obj = rawTrans as { hi?: unknown; te?: unknown };
+          const hi = typeof obj.hi === "string" && obj.hi.trim() ? obj.hi : undefined;
+          const te = typeof obj.te === "string" && obj.te.trim() ? obj.te : undefined;
+          return hi || te ? { ...(hi ? { hi } : {}), ...(te ? { te } : {}) } : undefined;
+        })()
+      : undefined;
+
   return {
     matchId: row.matchId,
     cycle: row.cycle,
@@ -137,6 +152,7 @@ export function mapBallRow(row: typeof balls.$inferSelect): BallRecord {
     bowler: row.bowler,
     commentary: row.commentary,
     commentarySource: row.commentarySource === "ai" ? "ai" : "template",
+    ...(commentaryTranslations ? { commentaryTranslations } : {}),
     createdAt: row.createdAt.toISOString(),
   };
 }

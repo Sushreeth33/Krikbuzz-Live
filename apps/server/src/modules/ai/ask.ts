@@ -7,6 +7,7 @@ import {
   computeScorecard,
   computeWinProbability,
   groupBallsByOver,
+  localizePlayerName,
   type BallRecord,
   type MatchRecord,
 } from "@krikbuzz/shared";
@@ -68,6 +69,149 @@ export interface AskAnswerResult {
   answer: string;
   intent: ResolvedIntent;
   source: "regex" | "gemini" | "cache" | "gemini_fallback";
+  language?: "en" | "hi" | "te";
+}
+
+export function detectQueryLanguage(question: string): "en" | "hi" | "te" {
+  // Script detection first
+  if (/[\u0C00-\u0C7F]/.test(question)) return "te";
+  if (/[\u0900-\u097F]/.test(question)) return "hi";
+
+  const q = question.toLowerCase();
+  // Romanized Telugu keywords
+  if (
+    /\b(entha|enni|evaru|gelustaru|gelustunnaru|bantulu|sikslu|forlu|viketlu|skor|streyik|migili|unnayi|chudandi|cheppandi)\b/i.test(
+      q,
+    )
+  ) {
+    return "te";
+  }
+  // Romanized Hindi / Hinglish keywords
+  if (
+    /\b(kitne|kitna|kitni|kaun|kya|hai|hain|jeet|jeetega|chhakke|chhakka|chauke|chauka|bache|baki|sabse|zyada|score\s+kya|kiska|kiski)\b/i.test(
+      q,
+    )
+  ) {
+    return "hi";
+  }
+
+  return "en";
+}
+
+function classifyMultilingualIntent(
+  question: string,
+  lang: "hi" | "te",
+): { intent: ResolvedIntent; answer?: string } | null {
+  const q = question.toLowerCase();
+  if (lang === "hi") {
+    if (/(छक्के|छक्का|chhakk|six)/i.test(q)) return { intent: "sixes_count" };
+    if (/(चौके|चौका|chauk|four)/i.test(q)) return { intent: "fours_count" };
+    if (/(जीत|jeet)/i.test(q)) return { intent: "win_probability" };
+    if (/(गेंद.*बच|ball.*bach|bache.*ball|baki)/i.test(q)) {
+      return { intent: "balls_left" };
+    }
+    if (/(सबसे.*रन|top.*scorer|sabse.*zyada|zyada.*run)/i.test(q)) {
+      return { intent: "top_scorer" };
+    }
+    if (/(स्ट्राइक|strike)/i.test(q)) return { intent: "batter_stats" };
+    if (/(विकेट|wicket|out|आउट)/i.test(q)) return { intent: "wickets_lost" };
+    if (/(स्कोर|score|रन)/i.test(q)) return { intent: "score" };
+  }
+  if (lang === "te") {
+    if (/(సిక్స్|సిక్సు|siks|six)/i.test(q)) return { intent: "sixes_count" };
+    if (/(ఫోర్|ఫోర్లు|forl|four)/i.test(q)) return { intent: "fours_count" };
+    if (/(గెలు|gelus)/i.test(q)) return { intent: "win_probability" };
+    if (/(బంతు|bantul|migili)/i.test(q)) return { intent: "balls_left" };
+    if (/(ఎక్కువ\s*పరుగు|top.*scorer|evaru.*run)/i.test(q)) {
+      return { intent: "top_scorer" };
+    }
+    if (/(స్ట్రైక్|streyik|strike)/i.test(q)) return { intent: "batter_stats" };
+    if (/(వికెట్|viket|wicket)/i.test(q)) return { intent: "wickets_lost" };
+    if (/(స్కోర్|skor|score|పరుగు)/i.test(q)) return { intent: "score" };
+  }
+  return null;
+}
+
+function formatLocalizedAskAnswer(params: {
+  intent: ResolvedIntent;
+  lang: "hi" | "te";
+  match: MatchRecord;
+  inningsBalls: readonly BallRecord[];
+  cycleBalls: readonly BallRecord[];
+}): string | null {
+  const { intent, lang, match, inningsBalls, cycleBalls } = params;
+  const sc = computeScorecard(inningsBalls, {
+    maxOvers: match.maxOvers,
+    target: match.target,
+  });
+  const battingTeam = match.currentInnings === 1 ? match.teamA : match.teamB;
+  const remaining = Math.max(0, match.maxOvers * 6 - sc.legalBalls);
+  const leaders = computeMatchLeaders(cycleBalls, match.teamA, match.teamB);
+  const top = leaders.mostRuns[0];
+  const wp = computeWinProbability(cycleBalls, {
+    teamA: match.teamA,
+    teamB: match.teamB,
+    currentInnings: match.currentInnings,
+    maxOvers: match.maxOvers,
+    target: match.target,
+  });
+
+  if (lang === "hi") {
+    switch (intent) {
+      case "score":
+        return `${battingTeam} का स्कोर ${sc.totalRuns}/${sc.wickets} (${sc.overs} ओवर, CRR ${sc.runRate}) है।`;
+      case "sixes_count":
+        return `इस पारी में ${battingTeam} ने कुल ${sc.sixes} छक्के लगाए हैं।`;
+      case "fours_count":
+        return `इस पारी में ${battingTeam} ने कुल ${sc.fours} चौके लगाए हैं।`;
+      case "wickets_lost":
+        return `${battingTeam} के ${sc.wickets} विकेट गिरे हैं (${sc.totalRuns}/${sc.wickets})।`;
+      case "balls_left":
+        return `इस पारी में ${remaining} गेंदें बाकी हैं।`;
+      case "win_probability":
+        return `जीत की संभावना: ${match.teamA} ${wp.team1Pct}% — ${match.teamB} ${wp.team2Pct}%।`;
+      case "top_scorer":
+        return top
+          ? `${localizePlayerName(top.name, "hi")} शीर्ष स्कोरर हैं: ${top.runs} रन (${top.balls} गेंदें, SR ${top.strikeRate})।`
+          : "अभी तक किसी बल्लेबाज ने रन नहीं बनाए हैं।";
+      case "batter_stats": {
+        const s = sc.batters.find((b) => b.name === sc.currentStriker) ?? sc.batters[0];
+        return s
+          ? `${localizePlayerName(s.name, "hi")}: ${s.runs} रन (${s.ballsFaced} गेंदें, SR ${s.strikeRate})।`
+          : "बल्लेबाजी के आंकड़े अभी उपलब्ध नहीं हैं।";
+      }
+      default:
+        return null;
+    }
+  }
+
+  // Telugu (`te`)
+  switch (intent) {
+    case "score":
+      return `${battingTeam} స్కోర్ ${sc.totalRuns}/${sc.wickets} (${sc.overs} ఓవర్లు, CRR ${sc.runRate}).`;
+    case "sixes_count":
+      return `ఈ ఇన్నింగ్స్‌లో ${battingTeam} మొత్తం ${sc.sixes} సిక్సర్లు కొట్టారు.`;
+    case "fours_count":
+      return `ఈ ఇన్నింగ్స్‌లో ${battingTeam} మొత్తం ${sc.fours} ఫోర్లు కొట్టారు.`;
+    case "wickets_lost":
+      return `${battingTeam} ${sc.wickets} వికెట్లు కోల్పోయారు (${sc.totalRuns}/${sc.wickets}).`;
+    case "balls_left":
+      return `ఈ ఇన్నింగ్స్‌లో ఇంకా ${remaining} బంతులు మిగిలి ఉన్నాయి.`;
+    case "win_probability":
+      return `గెలుపు అవకాశం: ${match.teamA} ${wp.team1Pct}% — ${match.teamB} ${wp.team2Pct}%.`;
+    case "top_scorer":
+      return top
+        ? `${localizePlayerName(top.name, "te")} టాప్ స్కోరర్: ${top.runs} పరుగులు (${top.balls} బంతులు, SR ${top.strikeRate}).`
+        : "ఇంకా ఏ బ్యాటర్ పరుగులు చేయలేదు.";
+    case "batter_stats": {
+      const s = sc.batters.find((b) => b.name === sc.currentStriker) ?? sc.batters[0];
+      return s
+        ? `${localizePlayerName(s.name, "te")}: ${s.runs} పరుగులు (${s.ballsFaced} బంతులు, SR ${s.strikeRate}).`
+        : "బ్యాటింగ్ గణాంకాలు ఇంకా అందుబాటులో లేవు.";
+    }
+    default:
+      return null;
+  }
 }
 
 export interface AskIntentCache {
@@ -901,7 +1045,32 @@ export async function answerMatchQuestion(params: {
       answer: UNKNOWN_REFUSAL,
       intent: "unknown",
       source: "regex",
+      language: "en",
     };
+  }
+
+  // Deterministic Hindi (Devanagari + Hinglish) and Telugu (script + romanized) routing
+  // so voice queries work cleanly even without a Gemini API key.
+  const detectedLang = detectQueryLanguage(question);
+  if (detectedLang === "hi" || detectedLang === "te") {
+    const mlMatch = classifyMultilingualIntent(question, detectedLang);
+    if (mlMatch) {
+      const localizedAnswer = formatLocalizedAskAnswer({
+        intent: mlMatch.intent,
+        lang: detectedLang,
+        match,
+        inningsBalls,
+        cycleBalls: fullCycleBalls,
+      });
+      if (localizedAnswer) {
+        return {
+          answer: localizedAnswer,
+          intent: mlMatch.intent,
+          source: "regex",
+          language: detectedLang,
+        };
+      }
+    }
   }
 
   const scopes: QueryScopes = {

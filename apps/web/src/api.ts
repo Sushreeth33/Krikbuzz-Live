@@ -303,6 +303,20 @@ export async function subscribePushApi(
   return data;
 }
 
+export async function fetchPushStatusApi(
+  token: string,
+  matchId: string,
+  endpoint?: string,
+): Promise<{ subscribed: boolean; matchId: string }> {
+  const qs = new URLSearchParams({ matchId });
+  if (endpoint) qs.set("endpoint", endpoint);
+  const { data } = await apiRequest<{ subscribed: boolean; matchId: string }>(
+    `/api/push/status?${qs.toString()}`,
+    { token },
+  );
+  return data;
+}
+
 export async function unsubscribePushApi(
   token: string,
   endpoint: string,

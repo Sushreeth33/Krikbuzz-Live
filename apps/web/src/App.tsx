@@ -8,6 +8,7 @@ import {
   fetchLeaderboardApi,
   fetchMatchSnapshot,
   fetchMyPredictionsApi,
+  fetchPushStatusApi,
   fetchVapidPublicKeyApi,
   loadCachedSnapshot,
   loadStoredAuth,
@@ -24,6 +25,7 @@ import {
 } from "./api";
 import { useMatchSocket } from "./hooks/useMatchSocket";
 import { useLiveDocumentTitle } from "./hooks/useLiveDocumentTitle";
+import { resolveInitialMatchId } from "./utils/urlMatch";
 import { ScoreboardHeader } from "./components/ScoreboardHeader";
 import { MatchInfoTab } from "./components/MatchInfoTab";
 import { FeedTab } from "./components/FeedTab";
@@ -68,7 +70,11 @@ const TABS: readonly { id: ActiveTab; label: string }[] = [
 ];
 
 export default function App() {
-  const [matchId, setMatchId] = useState<string>("demo");
+  const [matchId, setMatchId] = useState<string>(() =>
+    typeof window !== "undefined"
+      ? resolveInitialMatchId(window.location.search)
+      : "demo",
+  );
   const [activeTab, setActiveTab] = useState<ActiveTab>("live");
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== "undefined" ? navigator.onLine : true,
@@ -181,6 +187,33 @@ export default function App() {
       .then((status) => setDemoPaused(status.manualPaused))
       .catch(() => {});
   }, [isOnline]);
+
+  // Scoped push subscription check on load, login/logout, and match switch
+  useEffect(() => {
+    if (!isOnline || !auth?.token) {
+      setPushSubscribed(false);
+      return;
+    }
+    let cancelled = false;
+    const syncPushState = async () => {
+      try {
+        let endpoint: string | undefined;
+        if ("serviceWorker" in navigator && "PushManager" in window) {
+          const reg = await navigator.serviceWorker.ready;
+          const existing = await reg.pushManager.getSubscription();
+          endpoint = existing?.endpoint;
+        }
+        const status = await fetchPushStatusApi(auth.token, matchId, endpoint);
+        if (!cancelled) setPushSubscribed(status.subscribed);
+      } catch {
+        // Ignore transient status lookup errors.
+      }
+    };
+    void syncPushState();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOnline, auth?.token, matchId]);
 
   const loadSnapshot = useCallback(
     async (signal?: AbortSignal) => {
@@ -641,6 +674,14 @@ export default function App() {
                     onSimulate={handleSimulate}
                   />
                 </>
+              ) : demoPaused ? (
+                <div
+                  role="status"
+                  className="kb-card flex items-center gap-2 border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs font-semibold text-amber-800 dark:border-amber-500/35 dark:bg-amber-950/40 dark:text-amber-300"
+                >
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+                  <span>Match paused by admin</span>
+                </div>
               ) : undefined
             }
           />

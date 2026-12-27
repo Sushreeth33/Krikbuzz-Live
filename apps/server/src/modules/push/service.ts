@@ -4,8 +4,11 @@ import type { BallRecord } from "@krikbuzz/shared";
 import type { AppDatabase } from "../../db/index.js";
 import { pushSubscriptions } from "../../db/schema.js";
 
-// Short dedupe/throttle guard so multiple wickets in a 5-over demo all notify without duplicates.
-export const PUSH_THROTTLE_MS = 5_000;
+// Chunk size for parallel Web Push delivery via Promise.allSettled.
+export const PUSH_BATCH_SIZE = 25;
+
+// Per-ball deduplication (`matchId:seq`) — NO time throttle so consecutive
+// wickets bowled 2.5s apart in rapid T5 overs all notify subscribers.
 const sentBallKeys = new Set<string>();
 const MAX_SENT_BALL_KEYS = 500;
 
@@ -33,6 +36,11 @@ export interface PushSubscriptionStore {
   }): Promise<PushSubscriptionRecord>;
   deleteByEndpoint(endpoint: string, userId?: string): Promise<boolean>;
   listByMatch(matchId: string): Promise<PushSubscriptionRecord[]>;
+  isSubscribed?(
+    userId: string,
+    matchId: string,
+    endpoint?: string,
+  ): Promise<boolean>;
   markSent(id: string, sentAt: Date): Promise<void>;
 }
 
@@ -101,6 +109,25 @@ export function createPgPushSubscriptionStore(
       return rows.map(mapRow);
     },
 
+    async isSubscribed(userId, matchId, endpoint) {
+      const condition = endpoint
+        ? and(
+            eq(pushSubscriptions.userId, userId),
+            eq(pushSubscriptions.matchId, matchId),
+            eq(pushSubscriptions.endpoint, endpoint),
+          )
+        : and(
+            eq(pushSubscriptions.userId, userId),
+            eq(pushSubscriptions.matchId, matchId),
+          );
+      const rows = await db
+        .select({ id: pushSubscriptions.id })
+        .from(pushSubscriptions)
+        .where(condition)
+        .limit(1);
+      return rows.length > 0;
+    },
+
     async markSent(id, sentAt) {
       await db
         .update(pushSubscriptions)
@@ -161,6 +188,8 @@ export async function sendTestPushNotification(
     title: "Krikbuzz Live Alerts Enabled",
     body: `You'll receive wicket alerts for match "${sub.matchId}".`,
     tag: `krikbuzz-wicket-${sub.matchId}`,
+    icon: "/icon-192.png",
+    badge: "/badge-96.png",
     url: `/?matchId=${encodeURIComponent(sub.matchId)}`,
   });
 
@@ -183,9 +212,11 @@ export async function sendTestPushNotification(
 }
 
 /**
- * Wicket push broadcaster with per-ball deduplication (`matchId:seq`),
- * short 5s per-subscription guard, consistent notification tag, and
- * automatic 404/410 endpoint cleanup.
+ * Wicket push broadcaster:
+ * - Relies strictly on per-ball `matchId:seq` deduplication (no time throttle,
+ *   so consecutive wickets 2.5s apart both dispatch).
+ * - Sends in parallel chunks of 25 via `Promise.allSettled`, isolating failures.
+ * - Auto-deletes stale `404`/`410` subscriptions.
  */
 export async function broadcastWicketPush(params: {
   ball: BallRecord;
@@ -193,6 +224,7 @@ export async function broadcastWicketPush(params: {
   sender: PushSender;
   store: PushSubscriptionStore;
   now?: Date;
+  batchSize?: number;
 }): Promise<{ sent: number; throttled: number; deleted: number }> {
   const { ball, scoreLabel, sender, store } = params;
   if (!sender.enabled || !ball.isWicket) {
@@ -210,6 +242,7 @@ export async function broadcastWicketPush(params: {
   }
 
   const now = params.now ?? new Date();
+  const batchSize = Math.max(1, params.batchSize ?? PUSH_BATCH_SIZE);
   const subs = await store.listByMatch(ball.matchId);
   const dismissed = ball.playerOut ?? ball.striker;
   const how = ball.wicketType ? ball.wicketType.replace(/_/g, " ") : "out";
@@ -217,46 +250,51 @@ export async function broadcastWicketPush(params: {
   const payload = JSON.stringify({
     title: `WICKET! ${scoreLabel}`,
     body: `${dismissed} is ${how} off ${ball.bowler}.`,
-    tag: `krikbuzz-wicket-${ball.matchId}`,
+    tag: `krikbuzz-wicket-${ball.matchId}-${ball.seq}`,
+    icon: "/icon-192.png",
+    badge: "/badge-96.png",
     url: `/?matchId=${encodeURIComponent(ball.matchId)}`,
   });
 
   let sent = 0;
-  let throttled = 0;
   let deleted = 0;
 
-  for (const sub of subs) {
-    if (
-      sub.lastSentAt &&
-      now.getTime() - sub.lastSentAt.getTime() < PUSH_THROTTLE_MS
-    ) {
-      throttled += 1;
-      continue;
-    }
+  for (let i = 0; i < subs.length; i += batchSize) {
+    const chunk = subs.slice(i, i + batchSize);
+    const settled = await Promise.allSettled(
+      chunk.map(async (sub) => {
+        try {
+          await sender.send(
+            {
+              endpoint: sub.endpoint,
+              keys: { p256dh: sub.p256dh, auth: sub.auth },
+            },
+            payload,
+          );
+          await store.markSent(sub.id, now);
+          return "sent" as const;
+        } catch (err) {
+          const status = getHttpStatusCode(err);
+          if (status === 404 || status === 410) {
+            await store.deleteByEndpoint(sub.endpoint);
+            return "deleted" as const;
+          }
+          console.warn(
+            "[web-push] send failed:",
+            err instanceof Error ? err.message : err,
+          );
+          return "failed" as const;
+        }
+      }),
+    );
 
-    try {
-      await sender.send(
-        {
-          endpoint: sub.endpoint,
-          keys: { p256dh: sub.p256dh, auth: sub.auth },
-        },
-        payload,
-      );
-      await store.markSent(sub.id, now);
-      sent += 1;
-    } catch (err) {
-      const status = getHttpStatusCode(err);
-      if (status === 404 || status === 410) {
-        await store.deleteByEndpoint(sub.endpoint);
-        deleted += 1;
-      } else {
-        console.warn(
-          "[web-push] send failed:",
-          err instanceof Error ? err.message : err,
-        );
+    for (const outcome of settled) {
+      if (outcome.status === "fulfilled") {
+        if (outcome.value === "sent") sent += 1;
+        else if (outcome.value === "deleted") deleted += 1;
       }
     }
   }
 
-  return { sent, throttled, deleted };
+  return { sent, throttled: 0, deleted };
 }

@@ -69,6 +69,39 @@ export function createPushRouter(deps: {
     });
   });
 
+  router.get(
+    "/status",
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const matchId =
+          typeof req.query.matchId === "string" && req.query.matchId.trim()
+            ? req.query.matchId.trim()
+            : "demo";
+        const endpoint =
+          typeof req.query.endpoint === "string" && req.query.endpoint.trim()
+            ? req.query.endpoint.trim()
+            : undefined;
+
+        let subscribed = false;
+        if (store.isSubscribed) {
+          subscribed = await store.isSubscribed(req.user!.id, matchId, endpoint);
+        } else {
+          const items = await store.listByMatch(matchId);
+          subscribed = items.some(
+            (s) =>
+              s.userId === req.user!.id &&
+              (!endpoint || s.endpoint === endpoint),
+          );
+        }
+
+        res.status(200).json({ subscribed, matchId });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
   router.post(
     "/subscribe",
     requireAuth,

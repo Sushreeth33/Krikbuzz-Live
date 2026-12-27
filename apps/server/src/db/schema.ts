@@ -63,6 +63,7 @@ export const balls = pgTable(
     bowler: text("bowler").notNull(),
     commentary: text("commentary").notNull(),
     commentarySource: text("commentary_source").notNull().default("template"),
+    translations: jsonb("translations"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

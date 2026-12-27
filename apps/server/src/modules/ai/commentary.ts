@@ -30,6 +30,7 @@ export interface CommentaryStore {
     seq: number,
     commentary: string,
     source: "ai" | "template",
+    translations?: CommentaryTranslations,
   ): Promise<void>;
 }
 
@@ -56,10 +57,15 @@ export function createPgCommentaryStore(db: AppDatabase): CommentaryStore {
       seq: number,
       commentary: string,
       source: "ai" | "template",
+      translations?: CommentaryTranslations,
     ): Promise<void> {
       await db
         .update(balls)
-        .set({ commentary, commentarySource: source })
+        .set({
+          commentary,
+          commentarySource: source,
+          ...(translations ? { translations } : {}),
+        })
         .where(and(eq(balls.matchId, matchId), eq(balls.seq, seq)));
     },
   };
@@ -244,6 +250,7 @@ export async function upgradeBallCommentary(
         ball.seq,
         englishLine,
         "ai",
+        translations,
       );
       await deps.publishEvent(ball.matchId, {
         type: "commentary_update",
