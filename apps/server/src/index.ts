@@ -161,6 +161,9 @@ async function startServer(): Promise<void> {
   const hub = new WsHub({
     instanceId: env.INSTANCE_ID,
     historyStore: createPgBallHistoryStore(db),
+    onLeaderboardUpdate: (matchId) => {
+      invalidateLeaderboardCache(matchId);
+    },
   });
 
   // Warm the 1,000-ball ring from PostgreSQL before accepting WebSocket upgrades.

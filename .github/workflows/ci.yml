@@ -8,6 +8,21 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: krikbuzz
+          POSTGRES_PASSWORD: krikbuzz_ci_password
+          POSTGRES_DB: krikbuzz_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U krikbuzz -d krikbuzz_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,5 +39,18 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Run tests
+      - name: Build app (shared, server, web)
+        run: npm run build
+
+      - name: Apply database migrations
+        env:
+          DATABASE_URL: postgresql://krikbuzz:krikbuzz_ci_password@localhost:5432/krikbuzz_test
+        run: node -e "import('./apps/server/dist/db/migrate.js').then((m) => m.runStartupMigrations({ databaseUrl: process.env.DATABASE_URL }))"
+
+      - name: Run tests (including PostgreSQL concurrency)
+        env:
+          DATABASE_URL: postgresql://krikbuzz:krikbuzz_ci_password@localhost:5432/krikbuzz_test
         run: npm test
+
+      - name: Build server Docker image
+        run: docker build -f apps/server/Dockerfile -t krikbuzz-server:ci .

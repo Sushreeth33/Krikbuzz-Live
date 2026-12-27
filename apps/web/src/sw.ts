@@ -1,10 +1,6 @@
 /// <reference lib="webworker" />
 import { clientsClaim } from "workbox-core";
-import {
-  precacheAndRoute,
-  cleanupOutdatedCaches,
-  matchPrecache,
-} from "workbox-precaching";
+import { precacheAndRoute, cleanupOutdatedCaches } from "workbox-precaching";
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
@@ -14,25 +10,10 @@ clientsClaim();
 cleanupOutdatedCaches();
 
 // Precache only the built app shell. Never cache /api/health, /api/*, or /ws.
+// Workbox matches `/` and `/?matchId=sandbox` to the precached `index.html`
+// via `ignoreURLParametersMatching` + default `directoryIndex: "index.html"`.
 precacheAndRoute(self.__WB_MANIFEST, {
   ignoreURLParametersMatching: [/^matchId$/],
-});
-
-// Ensure offline navigations with query strings (e.g., `/?matchId=sandbox`)
-// resolve cleanly to the cached `index.html` app shell.
-self.addEventListener("fetch", (event) => {
-  const req = event.request;
-  if (req.mode !== "navigate") return;
-
-  const url = new URL(req.url);
-  if (url.pathname.startsWith("/api/") || url.pathname === "/ws") return;
-
-  event.respondWith(
-    fetch(req).catch(async () => {
-      const cached = await matchPrecache("/index.html");
-      return cached ?? (await matchPrecache("index.html")) ?? Response.error();
-    }),
-  );
 });
 
 self.addEventListener("message", (event) => {

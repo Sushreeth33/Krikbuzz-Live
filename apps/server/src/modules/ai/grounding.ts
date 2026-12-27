@@ -1,7 +1,7 @@
 import type { Redis } from "ioredis";
 import type { BallRecord, Scorecard } from "@krikbuzz/shared";
 
-export const CLUSTER_WS_CLIENTS_PREFIX = "ws:clients:";
+export const CLUSTER_WS_CLIENTS_HASH = "ws:clients";
 export const CLUSTER_WS_CLIENTS_TTL_SECONDS = 15;
 
 export interface GroundingVerificationResult {
@@ -149,25 +149,37 @@ export function buildSummaryAllowedNumbers(
 
 export interface ClusterCountRedisLike {
   status: string;
-  set(key: string, value: string, mode: "EX", ttlSeconds: number): Promise<unknown>;
-  del(key: string): Promise<unknown>;
-  keys(pattern: string): Promise<string[]>;
-  mget(...keys: string[]): Promise<Array<string | null>>;
+  hset(key: string, field: string, value: string): Promise<unknown>;
+  hdel(key: string, ...fields: string[]): Promise<unknown>;
+  hgetall(key: string): Promise<Record<string, string>>;
+}
+
+function encodeViewerEntry(count: number, nowMs: number): string {
+  return `${Math.max(0, Math.floor(count))}:${Math.floor(nowMs)}`;
+}
+
+function decodeViewerEntry(raw: string): { count: number; updatedAtMs: number } | null {
+  const [countRaw, tsRaw] = raw.split(":");
+  const count = Number(countRaw);
+  const updatedAtMs = Number(tsRaw);
+  if (!Number.isFinite(count) || count < 0 || !Number.isFinite(updatedAtMs)) {
+    return null;
+  }
+  return { count: Math.floor(count), updatedAtMs };
 }
 
 export async function publishLocalViewerCount(
   redis: ClusterCountRedisLike | null,
   instanceId: string,
   localCount: number,
-  ttlSeconds = CLUSTER_WS_CLIENTS_TTL_SECONDS,
+  nowMs = Date.now(),
 ): Promise<void> {
   if (!redis || redis.status !== "ready") return;
   try {
-    await redis.set(
-      `${CLUSTER_WS_CLIENTS_PREFIX}${instanceId}`,
-      String(Math.max(0, Math.floor(localCount))),
-      "EX",
-      ttlSeconds,
+    await redis.hset(
+      CLUSTER_WS_CLIENTS_HASH,
+      instanceId,
+      encodeViewerEntry(localCount, nowMs),
     );
   } catch {
     // Non-fatal: cluster count falls back to local count if Redis drops.
@@ -180,37 +192,46 @@ export async function removeLocalViewerCount(
 ): Promise<void> {
   if (!redis || redis.status !== "ready") return;
   try {
-    await redis.del(`${CLUSTER_WS_CLIENTS_PREFIX}${instanceId}`);
+    await redis.hdel(CLUSTER_WS_CLIENTS_HASH, instanceId);
   } catch {
     // Non-fatal cleanup on shutdown.
   }
 }
 
 /**
- * Sums active `ws:clients:*` keys across all running server instances in Redis
- * so standby-only viewers still receive AI commentary upgrades.
+ * Sums active entries in the single `ws:clients` Redis hash across all running
+ * server instances (no blocking `KEYS *`), ignoring and lazily pruning dead
+ * instances whose heartbeat is older than `ttlSeconds`.
  * Falls back to `localCount` if Redis is unavailable.
  */
 export async function getClusterViewerCount(
   redis: ClusterCountRedisLike | null,
   localCount: number,
+  options?: { nowMs?: number; ttlSeconds?: number },
 ): Promise<number> {
   if (!redis || redis.status !== "ready") {
     return localCount;
   }
+  const nowMs = options?.nowMs ?? Date.now();
+  const ttlMs = (options?.ttlSeconds ?? CLUSTER_WS_CLIENTS_TTL_SECONDS) * 1_000;
   try {
-    const keys = await redis.keys(`${CLUSTER_WS_CLIENTS_PREFIX}*`);
-    if (keys.length === 0) {
-      return localCount;
-    }
-    const values = await redis.mget(...keys);
+    const entries = await redis.hgetall(CLUSTER_WS_CLIENTS_HASH);
+    const staleFields: string[] = [];
     let total = 0;
-    for (const raw of values) {
-      const n = Number(raw);
-      if (Number.isFinite(n) && n > 0) {
-        total += Math.floor(n);
+
+    for (const [instanceId, raw] of Object.entries(entries)) {
+      const parsed = decodeViewerEntry(raw);
+      if (!parsed || nowMs - parsed.updatedAtMs > ttlMs) {
+        staleFields.push(instanceId);
+        continue;
       }
+      total += parsed.count;
     }
+
+    if (staleFields.length > 0) {
+      void redis.hdel(CLUSTER_WS_CLIENTS_HASH, ...staleFields).catch(() => {});
+    }
+
     return Math.max(total, localCount);
   } catch {
     return localCount;

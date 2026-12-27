@@ -255,26 +255,31 @@ describe("Batch 5: Scoped Ask AI, Roster Guards, Cluster AI Gate & Numeric Groun
     expect(setSpy).not.toHaveBeenCalled();
   });
 
-  it("sums cluster-wide viewer count from Redis so standby-only viewers trigger AI commentary", async () => {
+  it("sums cluster-wide viewer count from the ws:clients hash and ignores/prunes dead instances", async () => {
+    const nowMs = 1_000_000;
+    const hdel = vi.fn(async () => 1);
     const fakeRedis: ClusterCountRedisLike = {
       status: "ready",
-      set: vi.fn(async () => "OK"),
-      del: vi.fn(async () => 1),
-      keys: vi.fn(async () => ["ws:clients:app-1", "ws:clients:app-2"]),
-      mget: vi.fn(async () => ["0", "3"]),
+      hset: vi.fn(async () => 1),
+      hdel,
+      hgetall: vi.fn(async () => ({
+        "app-1": `0:${nowMs - 2_000}`,
+        "app-2": `3:${nowMs - 1_000}`,
+        "dead-app": `9:${nowMs - 20_000}`,
+      })),
     };
 
-    // Leader has 0 local sockets, standby has 3 -> cluster total is 3!
-    const total = await getClusterViewerCount(fakeRedis, 0);
+    // Leader has 0 local sockets, live standby has 3, stale dead-app (20s old) is ignored & pruned!
+    const total = await getClusterViewerCount(fakeRedis, 0, { nowMs, ttlSeconds: 15 });
     expect(total).toBe(3);
+    expect(hdel).toHaveBeenCalledWith("ws:clients", "dead-app");
 
     // If Redis is unavailable, falls back to local count
     const downRedis: ClusterCountRedisLike = {
       status: "end",
-      set: vi.fn(),
-      del: vi.fn(),
-      keys: vi.fn(),
-      mget: vi.fn(),
+      hset: vi.fn(),
+      hdel: vi.fn(),
+      hgetall: vi.fn(),
     };
     expect(await getClusterViewerCount(downRedis, 2)).toBe(2);
   });

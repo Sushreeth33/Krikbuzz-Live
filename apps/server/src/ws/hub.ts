@@ -124,6 +124,7 @@ export interface WsHubOptions {
   replayPageSize?: number;
   reconcileIntervalMs?: number;
   backpressureLimitBytes?: number;
+  onLeaderboardUpdate?: (matchId: string) => void;
 }
 
 function sendAsync(ws: WebSocket, payload: string): Promise<boolean> {
@@ -163,6 +164,7 @@ export class WsHub {
   private readonly replayPageSize: number;
   private readonly reconcileIntervalMs: number;
   private readonly backpressureLimitBytes: number;
+  private readonly onLeaderboardUpdate?: (matchId: string) => void;
   private readonly states = new Map<string, MatchHubState>();
   private reconcileTimer: NodeJS.Timeout | null = null;
   private closed = false;
@@ -176,6 +178,7 @@ export class WsHub {
       options.reconcileIntervalMs ?? WS_RECONCILE_INTERVAL_MS;
     this.backpressureLimitBytes =
       options.backpressureLimitBytes ?? WS_LIVE_BACKPRESSURE_LIMIT_BYTES;
+    this.onLeaderboardUpdate = options.onLeaderboardUpdate;
   }
 
   private getOrCreateState(matchId: string): MatchHubState {
@@ -352,6 +355,10 @@ export class WsHub {
         }
         this.broadcastRaw(state, serializeFrame(update as unknown as WsServerEvent));
         return;
+      }
+
+      if (event.type === "leaderboard_update") {
+        this.onLeaderboardUpdate?.(matchId);
       }
 
       // All non-ball events (chat, leaderboard_update, innings_summary, prediction_window, match_reset)
