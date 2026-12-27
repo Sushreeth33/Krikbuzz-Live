@@ -22,11 +22,11 @@ const BLOCKED_PATTERNS: readonly RegExp[] = [
   /\b(f\s*[*@uv]?\s*c\s*k(?:i\s*n\s*g|e\s*r)?|phuck(?:ing)?|mother\s*fucker)\b/i,
   /\b(sh\s*[i1!]\s*t(?:head)?|asshole|bastard|bitch|cunt|dickhead|whore|slut)\b/i,
   // Threats / self-harm / violent abuse
-  /\b(kill\s+yourself|kys|i\s+will\s+kill\s+you|go\s+die|stupid\s+idiot\s+go\s+die|bomb\s+threat|shoot\s+you)\b/i,
+  /\b(kill\s+yourself|kys|i\s+will\s+kill\s+you|go\s+(?:and\s+)?die|stupid\s+idiot\s+go\s+die|bomb\s+threat|shoot\s+you)\b/i,
   // Hate slurs
   /\b(nigger|faggot|retard|spic|chink|kike)\b/i,
   // Hindi / Hinglish abusive tokens (explicit spacing & spelling variants, NO bare "bc")
-  /\b(b\s*h?\s*e\s*n\s*c\s*h\s*o\s*d|behenchod|m\s*a\s*d\s*a\s*r\s*c\s*h\s*o\s*d|m\s*c|c\s*h\s*u\s*t\s*i?\s*y\s*[ae]|g\s*a+\s*n\s*d\s*u|harami|kamina|kameena|r\s*a\s*n\s*d\s*i|bsdk|bhosdike|lauda|loda|jhatu|kutte|sala\s+kutta|teri\s+maa\s+ki)\b/i,
+  /\b(b\s*h?\s*e\s*n\s*c\s*h\s*o\s*d|behenchod|m\s*a\s*d\s*a\s*r\s*c\s*h\s*o\s*d|m\s*c|c\s*h\s*(?:u+|o{2,})\s*t\s*i?\s*y\s*[ae]|g\s*a+\s*n\s*d\s*u|harami|kamina|kameena|r\s*a\s*n\s*d\s*i|bsdk|bhosdike|lauda|loda|jhatu|kutte|sala\s+kutta|teri\s+maa\s+ki)\b/i,
   // Common Hindi/Devanagari-script abuse terms
   /(चूतिया|मादरचोद|बहनचोद|गांडू|रंडी|भोसड़ीके|हरामजादा|हरामी|कमीना|कुत्ते|लौड़ा|तेरी\s+माँ\s+की)/,
   // Common Telugu abuse terms (romanized)
@@ -37,13 +37,31 @@ const BLOCKED_PATTERNS: readonly RegExp[] = [
   /(free\s+crypto|telegram\.me\/|bit\.ly\/|guaranteed\s+fix|match\s+fixing\s+tips)/i,
 ];
 
-// High-risk borderline tokens: if Tier 2 Gemini times out or errors on a message
+// Well-known proper nouns whose tokens collide with slurs ("MC Stan", "Niki Lauda").
+// Masked out before Tier 1 checking so surrounding abuse is still caught.
+const BENIGN_PROPER_NOUN_PATTERNS: readonly RegExp[] = [
+  /\bm\.?\s*c\.?\s+stan\b/gi,
+  /\bniki\s+lauda\b/gi,
+];
+
+// High-risk borderline phrases: if Tier 2 Gemini times out or errors on a message
 // containing any of these, fail closed instead of blindly allowing it.
+// Matches threatening phrases rather than single innocent words like "kill", "bomb", or "stab".
 const HIGH_RISK_BORDERLINE_PATTERN =
-  /\b(kill|murder|rape|suicide|stab|bomb|terrorist|die\s+you|hurt\s+yourself|doxx|scam|phishing|address\s+leak)\b/i;
+  /\b(kill\s+(?:you|him|her|them|someone|everyone|myself|yourself|the\s+(?:umpire|ref|referee|player|batter|bowler|captain|coach|fan|fans|crowd))|gonna\s+kill|murder|rape|suicide|stab\s+(?:you|him|her|them|someone|everyone|myself|yourself|the\s+(?:umpire|ref|referee|player|batter|bowler|captain|coach|fan|fans|crowd))|bomb\s+(?:threat|attack|blast|the\s+(?:stadium|venue|crowd|ground|hotel|bus)|this\s+place)|plant(?:ing)?\s+a\s+bomb|terrorist|die\s+you|hurt\s+yourself|doxx|scam|phishing|address\s+leak)\b/i;
+
+function maskBenignProperNouns(input: string): string {
+  let masked = input;
+  for (const pattern of BENIGN_PROPER_NOUN_PATTERNS) {
+    masked = masked.replace(pattern, " ");
+  }
+  return masked;
+}
 
 function normalizeVariants(input: string): string[] {
-  const base = input.replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+  const base = maskBenignProperNouns(
+    input.replace(/[\u200B-\u200D\uFEFF]/g, "").trim(),
+  );
   const deRepeated = base.replace(/(.)\1{2,}/g, "$1$1");
 
   // Map common leetspeak characters back to letters while preserving word boundaries

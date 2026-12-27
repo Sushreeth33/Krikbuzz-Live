@@ -211,7 +211,7 @@ describe("Milestone 5: AI Commentary, 18-Intent Ask & Innings Summary", () => {
       { q: "What is the target?", intent: "target", mustContain: "30" },
       { q: "How many runs did Shubman score?", intent: "batter_stats", mustContain: "12 runs" },
       { q: "What are Jasprit bowling figures?", intent: "bowler_stats", mustContain: "1/18" },
-      { q: "How did the last over go?", intent: "last_over", mustContain: "Current over 2" },
+      { q: "How did the last over go?", intent: "last_over", mustContain: "Over 1: 18 runs" },
       { q: "What was the last wicket?", intent: "last_wicket", mustContain: "KL Sharma" },
       { q: "How many extras so far?", intent: "extras", mustContain: "1 total" },
       { q: "How many sixes?", intent: "sixes_count", mustContain: "1 six" },

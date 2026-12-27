@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 import {
+  PLAYER_NAME_TRANSLATIONS,
   computeFullInningsScorecards,
   computeMatchLeaders,
   computeScorecard,
@@ -104,21 +105,33 @@ function classifyMultilingualIntent(
 ): { intent: ResolvedIntent; answer?: string } | null {
   const q = question.toLowerCase();
   if (lang === "hi") {
+    if (/(सबसे\s*ज्यादा\s*विकेट|सर्वाधिक\s*विकेट|sabse\s*zyada\s*wicket|zyada\s*wicket|best\s*bowler|top\s*bowler)/i.test(q)) {
+      return { intent: "best_bowler" };
+    }
+    if (/(कौन\s*आउट|आउट\s*हुआ|आउट\s*हुए|kaun\s*out|out\s*hua|out\s*hue)/i.test(q)) {
+      return { intent: "who_got_out" };
+    }
     if (/(छक्के|छक्का|chhakk|six)/i.test(q)) return { intent: "sixes_count" };
     if (/(चौके|चौका|chauk|four)/i.test(q)) return { intent: "fours_count" };
     if (/(जीत|jeet)/i.test(q)) return { intent: "win_probability" };
     if (/(गेंद.*बच|ball.*bach|bache.*ball|baki)/i.test(q)) {
       return { intent: "balls_left" };
     }
-    if (/(सबसे.*रन|top.*scorer|sabse.*zyada|zyada.*run)/i.test(q)) {
+    if (/(सबसे.*रन|सर्वाधिक\s*रन|top.*scorer|sabse.*zyada.*(?:run|score|रन)|zyada.*run)/i.test(q)) {
       return { intent: "top_scorer" };
     }
     if (/(स्ट्राइक|strike)/i.test(q)) return { intent: "batter_stats" };
     if (/(विकेट|wicket|out|आउट)/i.test(q)) return { intent: "wickets_lost" };
-    if (/(स्कोर|score|रन)/i.test(q)) return { intent: "score" };
+    if (/(स्कोर|score|रन|run)/i.test(q)) return { intent: "score" };
   }
   if (lang === "te") {
-    if (/(సిక్స్|సిక్సు|siks|six)/i.test(q)) return { intent: "sixes_count" };
+    if (/(ఎక్కువ\s*వికెట్|అత్యధిక\s*వికెట్|ekkuva\s*viket|ekkuva\s*wicket|best\s*bowler|top\s*bowler)/i.test(q)) {
+      return { intent: "best_bowler" };
+    }
+    if (/(ఎవరు\s*అవుట్|evaru\s*out|evaru\s*avut)/i.test(q)) {
+      return { intent: "who_got_out" };
+    }
+    if (/(సిక్స|సిక్స్|సిక్సు|siks|six)/i.test(q)) return { intent: "sixes_count" };
     if (/(ఫోర్|ఫోర్లు|forl|four)/i.test(q)) return { intent: "fours_count" };
     if (/(గెలు|gelus)/i.test(q)) return { intent: "win_probability" };
     if (/(బంతు|bantul|migili)/i.test(q)) return { intent: "balls_left" };
@@ -127,9 +140,160 @@ function classifyMultilingualIntent(
     }
     if (/(స్ట్రైక్|streyik|strike)/i.test(q)) return { intent: "batter_stats" };
     if (/(వికెట్|viket|wicket)/i.test(q)) return { intent: "wickets_lost" };
-    if (/(స్కోర్|skor|score|పరుగు)/i.test(q)) return { intent: "score" };
+    if (/(స్కోర్|skor|score|పరుగు|run)/i.test(q)) return { intent: "score" };
   }
   return null;
+}
+
+const ML_STOPWORDS = new Set([
+  // Hindi Devanagari
+  "इस", "उस", "ये", "वे", "मैच", "पारी", "ओवर", "में", "का", "की", "के", "ने", "को", "से", "पर",
+  "कितने", "कितना", "कितनी", "कौन", "क्या", "किसने", "किसका", "किसकी", "कब", "कहाँ", "कैसे",
+  "सबसे", "ज्यादा", "सर्वाधिक", "कम", "कुल", "अभी", "तक", "है", "हैं", "था", "थे", "थी", "हुआ", "हुए", "हुई",
+  "रन", "रनों", "छक्के", "छक्का", "चौके", "चौका", "विकेट", "स्कोर", "जीत", "गेंद", "गेंदें",
+  "बच", "बची", "बचे", "बाकी", "स्ट्राइक", "रेट", "लगे", "लगाए", "लगाया", "आउट", "बनाए", "बनाया",
+  "मारे", "मारा", "लिए", "लिया", "दिए", "दिया", "खेले", "खेला", "टीम", "दोनों", "सभी", "गया", "गई",
+  // Hinglish / Romanized Hindi / English
+  "is", "iss", "us", "ye", "match", "game", "innings", "inning", "over", "overs", "mein", "me",
+  "ka", "ki", "ke", "ne", "ko", "se", "par", "kitne", "kitna", "kitni", "kaun", "kya", "kisne",
+  "kiska", "kiski", "sabse", "zyada", "jyada", "kul", "total", "abhi", "tak", "hai", "hain",
+  "hua", "hue", "hui", "run", "runs", "six", "sixes", "four", "fours", "wicket", "wickets",
+  "chhakke", "chhakka", "chauke", "chauka", "score", "skor", "jeet", "jeetega", "ball", "balls",
+  "baki", "bache", "strike", "rate", "sr", "batting", "bowling", "out", "banaye", "banaya",
+  "maare", "maara", "mare", "liye", "liya", "kottaru", "kottadu", "chesadu", "teesadu", "lage",
+  "lagaye", "team", "side", "chasing", "defending", "this", "last", "first", "second", "the",
+  "a", "an", "in", "of", "for", "how", "many", "who", "what", "best", "top", "scorer", "bowler",
+  // Telugu script
+  "ఈ", "ఆ", "మ్యాచ్", "మ్యాచ్‌లో", "ఇన్నింగ్స్", "ఇన్నింగ్స్‌లో", "ఓవర్", "ఓవర్‌లో", "లో", "కు", "కి", "ను",
+  "ఎన్ని", "ఎంత", "ఎవరు", "ఎలా", "ఏ", "ఇంకా", "మొత్తం", "అత్యధిక", "ఎక్కువ", "తక్కువ",
+  "స్కోర్", "సిక్సర్లు", "సిక్సర్", "ఫోర్లు", "ఫోర్", "వికెట్లు", "వికెట్", "పరుగులు", "పరుగు",
+  "బంతులు", "బంతి", "మిగిలి", "ఉన్నాయి", "ఉంది", "స్ట్రైక్", "రేట్", "గెలుపు", "గెలుస్తారు",
+  "కొట్టారు", "కొట్టాడు", "చేశారు", "చేశాడు", "తీశారు", "తీశాడు", "పడ్డాయి", "అవుట్", "జట్టు", "బ్యాటింగ్", "బౌలింగ్",
+  // Romanized Telugu
+  "ee", "aa", "matchlo", "inningslo", "overlo", "enni", "entha", "evaru", "ela", "inka", "mottam",
+  "ekkuva", "sikslu", "forlu", "viketlu", "bantulu", "migili", "unnayi", "streyik", "gelustaru",
+  "gelustunnaru", "avut", "parugu", "parugulu", "chudandi", "cheppandi", "kotte", "paddayi",
+]);
+
+const KNOWN_TEAM_TOKENS_ML = new Set([
+  "mumbai", "mavericks", "bengaluru", "bangalore", "strikers", "chennai", "chargers", "delhi", "dynamos",
+  "मुंबई", "मैवरिक्स", "बेंगलुरु", "बैंगलोर", "स्ट्राइकर्स", "चेन्नई", "चार्जर्स", "दिल्ली", "डायनामोज़",
+  "ముంబై", "బెంగళూరు", "చెన్నై", "ఢిల్లీ",
+]);
+
+function normalizeMlText(input: string): string {
+  return input
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/[?!.,।'"():;]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function tokenizeMl(input: string): string[] {
+  return normalizeMlText(input)
+    .split(" ")
+    .filter((t) => t.length >= 2);
+}
+
+function buildMlTeamTokens(match: Pick<MatchRecord, "teamA" | "teamB">): Set<string> {
+  const set = new Set<string>(KNOWN_TEAM_TOKENS_ML);
+  for (const t of buildTeamTokens(match.teamA)) set.add(t);
+  for (const t of buildTeamTokens(match.teamB)) set.add(t);
+  return set;
+}
+
+function extractMultilingualPlayerCandidate(
+  question: string,
+  lang: "hi" | "te",
+  match: Pick<MatchRecord, "teamA" | "teamB">,
+): string | null {
+  const cleanedQ = question
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/[?!।,.'"]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const teamTokens = buildMlTeamTokens(match);
+
+  const patterns: readonly RegExp[] =
+    lang === "hi"
+      ? [
+          /^(.+?)\s+(?:ने|के|की|का|को|ne|ke|ki|ka)\s+/i,
+          /^(.+?)\s+(?:कितने|कितना|कितनी|क्या|कौन|स्कोर|स्ट्राइक|विकेट|छक्के|छक्का|चौके|चौका|रन|kitne|kitna|kitni|score|strike|wicket|six|four|run)\b/i,
+        ]
+      : [
+          /^(.+?)\s+(?:ఎన్ని|ఎంత|ఎలా|వికెట్|సిక్స|సిక్స్|ఫోర్|పరుగు|స్కోర్|స్ట్రైక్|enni|entha|ela|viket|siks|forl|skor|streyik|run|parugu)/i,
+        ];
+
+  for (const pattern of patterns) {
+    const m = cleanedQ.match(pattern);
+    const raw = m?.[1]?.trim();
+    if (!raw) continue;
+
+    const tokens = tokenizeMl(raw).filter(
+      (tok) => !ML_STOPWORDS.has(tok) && !teamTokens.has(tok),
+    );
+    if (tokens.length === 0) continue;
+    return tokens.join(" ");
+  }
+  return null;
+}
+
+function resolveMultilingualPlayer(
+  candidate: string,
+  fullRoster: readonly string[],
+  activePlayers: readonly string[],
+): string | null {
+  const candNorm = normalizeMlText(candidate);
+  const candTokens = tokenizeMl(candNorm);
+  if (candTokens.length === 0) return null;
+
+  const activeSet = new Set(activePlayers);
+  const getAliasTokens = (name: string): string[][] => {
+    const trans = PLAYER_NAME_TRANSLATIONS[name];
+    const aliases = [name, trans?.hi, trans?.te].filter(
+      (v): v is string => typeof v === "string" && v.length > 0,
+    );
+    return aliases.map((a) => tokenizeMl(a));
+  };
+
+  // 1. Exact full alias match (English, Devanagari, or Telugu)
+  for (const name of fullRoster) {
+    const aliasList = getAliasTokens(name);
+    if (aliasList.some((toks) => toks.join(" ") === candNorm)) {
+      return name;
+    }
+  }
+
+  // 2. Multi-token guard: ALL candidate tokens must match ONE alias of the same player
+  // so "विराट कोहली" / "విరాట్ కోహ్లీ" / "Virat Kohli" NEVER resolves to "Virat Menon".
+  if (candTokens.length >= 2) {
+    const matches = fullRoster.filter((name) =>
+      getAliasTokens(name).some((toks) =>
+        candTokens.every((ct) => toks.includes(ct)),
+      ),
+    );
+    if (matches.length === 0) return null;
+    return matches.find((n) => activeSet.has(n)) ?? matches[0]!;
+  }
+
+  // 3. Single-token match across English, Devanagari, and Telugu aliases
+  const single = candTokens[0]!;
+  const singleMatches = fullRoster.filter((name) =>
+    getAliasTokens(name).some((toks) => toks.includes(single)),
+  );
+  if (singleMatches.length === 0) return null;
+  return singleMatches.find((n) => activeSet.has(n)) ?? singleMatches[0]!;
+}
+
+function formatLocalizedUnknownPlayer(
+  candidate: string,
+  lang: "hi" | "te",
+): string {
+  if (lang === "hi") {
+    return `"${candidate}" इस मैच की टीम में नहीं हैं।`;
+  }
+  return `"${candidate}" ఈ మ్యాచ్ జట్టులో లేరు.`;
 }
 
 function formatLocalizedAskAnswer(params: {
@@ -138,8 +302,9 @@ function formatLocalizedAskAnswer(params: {
   match: MatchRecord;
   inningsBalls: readonly BallRecord[];
   cycleBalls: readonly BallRecord[];
+  player?: string;
 }): string | null {
-  const { intent, lang, match, inningsBalls, cycleBalls } = params;
+  const { intent, lang, match, inningsBalls, cycleBalls, player } = params;
   const sc = computeScorecard(inningsBalls, {
     maxOvers: match.maxOvers,
     target: match.target,
@@ -156,6 +321,70 @@ function formatLocalizedAskAnswer(params: {
     target: match.target,
   });
 
+  if (player) {
+    const fullCards = computeFullInningsScorecards(
+      cycleBalls,
+      undefined,
+      match.teamA,
+      match.teamB,
+      { maxOvers: match.maxOvers, firstInningsTarget: match.target },
+    );
+    const allBatters = [
+      ...(fullCards.firstInnings?.batters ?? []),
+      ...(fullCards.secondInnings?.batters ?? []),
+    ];
+    const allBowlers = [
+      ...(fullCards.firstInnings?.bowlers ?? []),
+      ...(fullCards.secondInnings?.bowlers ?? []),
+    ];
+    const batter = allBatters.find((b) => b.name === player);
+    const bowler = allBowlers.find((b) => b.name === player);
+    const dispName = localizePlayerName(player, lang);
+
+    if (intent === "wickets_lost" || intent === "bowler_stats" || intent === "best_bowler") {
+      if (lang === "hi") {
+        return bowler
+          ? `${dispName}: ${bowler.wickets}/${bowler.runs} (${bowler.overs} ओवर, इकॉनमी ${bowler.economy})।`
+          : `${dispName} ने अभी तक इस मैच में गेंदबाज़ी नहीं की है।`;
+      }
+      return bowler
+        ? `${dispName}: ${bowler.wickets}/${bowler.runs} (${bowler.overs} ఓవర్లు, ఎకానమీ ${bowler.economy}).`
+        : `${dispName} ఇంకా ఈ మ్యాచ్‌లో బౌలింగ్ చేయలేదు.`;
+    }
+
+    if (intent === "sixes_count") {
+      if (lang === "hi") {
+        return batter
+          ? `${dispName} ने ${batter.sixes} छक्के लगाए हैं (${batter.runs} रन, ${batter.balls} गेंदें)।`
+          : `${dispName} ने अभी तक इस मैच में बल्लेबाज़ी नहीं की है।`;
+      }
+      return batter
+        ? `${dispName} ${batter.sixes} సిక్సర్లు కొట్టాడు (${batter.runs} పరుగులు, ${batter.balls} బంతులు).`
+        : `${dispName} ఇంకా ఈ మ్యాచ్‌లో బ్యాటింగ్ చేయలేదు.`;
+    }
+
+    if (intent === "fours_count") {
+      if (lang === "hi") {
+        return batter
+          ? `${dispName} ने ${batter.fours} चौके लगाए हैं (${batter.runs} रन, ${batter.balls} गेंदें)।`
+          : `${dispName} ने अभी तक इस मैच में बल्लेबाज़ी नहीं की है।`;
+      }
+      return batter
+        ? `${dispName} ${batter.fours} ఫోర్లు కొట్టాడు (${batter.runs} పరుగులు, ${batter.balls} బంతులు).`
+        : `${dispName} ఇంకా ఈ మ్యాచ్‌లో బ్యాటింగ్ చేయలేదు.`;
+    }
+
+    // Default player stat (score / batter_stats)
+    if (lang === "hi") {
+      return batter
+        ? `${dispName}: ${batter.runs} रन (${batter.balls} गेंदें, ${batter.fours} चौके, ${batter.sixes} छक्के, SR ${batter.strikeRate})।`
+        : `${dispName} ने अभी तक इस मैच में बल्लेबाज़ी नहीं की है।`;
+    }
+    return batter
+      ? `${dispName}: ${batter.runs} పరుగులు (${batter.balls} బంతులు, ${batter.fours} ఫోర్లు, ${batter.sixes} సిక్సర్లు, SR ${batter.strikeRate}).`
+      : `${dispName} ఇంకా ఈ మ్యాచ్‌లో బ్యాటింగ్ చేయలేదు.`;
+  }
+
   if (lang === "hi") {
     switch (intent) {
       case "score":
@@ -166,6 +395,24 @@ function formatLocalizedAskAnswer(params: {
         return `इस पारी में ${battingTeam} ने कुल ${sc.fours} चौके लगाए हैं।`;
       case "wickets_lost":
         return `${battingTeam} के ${sc.wickets} विकेट गिरे हैं (${sc.totalRuns}/${sc.wickets})।`;
+      case "who_got_out": {
+        if (sc.fallOfWickets.length === 0) {
+          return `इस पारी में अभी तक कोई बल्लेबाज़ आउट नहीं हुआ है।`;
+        }
+        const list = sc.fallOfWickets
+          .map(
+            (w) =>
+              `${localizePlayerName(w.playerOut, "hi")} (${w.wicketType ?? "आउट"}, ${w.score}/${w.wickets})`,
+          )
+          .join(", ");
+        return `आउट हुए बल्लेबाज़: ${list}।`;
+      }
+      case "best_bowler": {
+        const bestW = leaders.mostWickets[0];
+        return bestW
+          ? `${localizePlayerName(bestW.name, "hi")} (${bestW.team}) ने सबसे ज़्यादा विकेट लिए हैं: ${bestW.wickets}/${bestW.runs} (${bestW.overs} ओवर, इकॉनमी ${bestW.economy})।`
+          : "अभी तक किसी गेंदबाज़ के आंकड़े उपलब्ध नहीं हैं।";
+      }
       case "balls_left":
         return `इस पारी में ${remaining} गेंदें बाकी हैं।`;
       case "win_probability":
@@ -195,6 +442,24 @@ function formatLocalizedAskAnswer(params: {
       return `ఈ ఇన్నింగ్స్‌లో ${battingTeam} మొత్తం ${sc.fours} ఫోర్లు కొట్టారు.`;
     case "wickets_lost":
       return `${battingTeam} ${sc.wickets} వికెట్లు కోల్పోయారు (${sc.totalRuns}/${sc.wickets}).`;
+    case "who_got_out": {
+      if (sc.fallOfWickets.length === 0) {
+        return `ఈ ఇన్నింగ్స్‌లో ఇంకా ఎవరూ అవుట్ కాలేదు.`;
+      }
+      const list = sc.fallOfWickets
+        .map(
+          (w) =>
+            `${localizePlayerName(w.playerOut, "te")} (${w.wicketType ?? "అవుట్"}, ${w.score}/${w.wickets})`,
+        )
+        .join(", ");
+      return `అవుట్ అయిన బ్యాటర్లు: ${list}.`;
+    }
+    case "best_bowler": {
+      const bestW = leaders.mostWickets[0];
+      return bestW
+        ? `${localizePlayerName(bestW.name, "te")} (${bestW.team}) అత్యధిక వికెట్లు తీశాడు: ${bestW.wickets}/${bestW.runs} (${bestW.overs} ఓవర్లు, ఎకానమీ ${bestW.economy}).`
+        : "ఇంకా బౌలింగ్ గణాంకాలు అందుబాటులో లేవు.";
+    }
     case "balls_left":
       return `ఈ ఇన్నింగ్స్‌లో ఇంకా ${remaining} బంతులు మిగిలి ఉన్నాయి.`;
     case "win_probability":
@@ -285,6 +550,8 @@ export function resolveTeamScope(
   const hitB = teamBTokens.some(matchesToken);
   if (hitA && !hitB) return "teamA";
   if (hitB && !hitA) return "teamB";
+  if (/\b(chasing\s+(?:side|team)|chasers?)\b/i.test(lowered)) return "teamB";
+  if (/\b(defending\s+(?:side|team)|batting\s+first)\b/i.test(lowered)) return "teamA";
   return undefined;
 }
 
@@ -393,6 +660,25 @@ const NON_PLAYER_STOPWORDS = new Set([
   "partnership",
   "boundary",
   "boundaries",
+  "chasing",
+  "defending",
+  "side",
+  "squad",
+  "lineup",
+  "batsman",
+  "batsmen",
+  "batter",
+  "batters",
+  "bowler",
+  "bowlers",
+  "player",
+  "players",
+  "opener",
+  "openers",
+  "captain",
+  "keeper",
+  "opponent",
+  "opposition",
 ]);
 
 function extractExplicitUnknownPlayerName(
@@ -427,8 +713,9 @@ function extractExplicitUnknownPlayerName(
     if (cleaned.length < 3) continue;
     if (cleanedTokens.every((t) => teamTokens.has(t.toLowerCase()))) continue;
 
-    // If it matches a known roster player, it's NOT unknown.
-    if (fuzzyFindPlayer(cleaned, knownRoster)) return null;
+    // If it matches a known roster player (strict multi-token check so "Virat Kohli"
+    // does not falsely match "Virat Menon"), it's NOT unknown.
+    if (resolveMultilingualPlayer(cleaned, knownRoster, knownRoster)) return null;
 
     return cleaned;
   }
@@ -521,7 +808,13 @@ export function classifyIntentRegex(
   if (/\b(run\s*rate|crr|current\s+rate|scoring\s+rate)\b/i.test(q)) {
     return { intent: "run_rate" };
   }
-  if (/\b(target|chasing|how\s+many\s+(?:runs\s+)?(?:to\s+win|needed))\b/i.test(q)) {
+  if (
+    /\b(target|how\s+many\s+(?:runs\s+)?(?:to\s+win|needed))\b/i.test(q) ||
+    (/\bchasing\b/i.test(q) &&
+      !/\b(score|sixes|6s|fours|4s|boundaries|extras?|wickets?|run\s*rate|crr|top\s+scorer|best\s+bowler)\b/i.test(
+        q,
+      ))
+  ) {
     return { intent: "target" };
   }
   if (/\b(last\s+wicket|latest\s+wicket|most\s+recent\s+wicket|who\s+just\s+got\s+out)\b/i.test(q)) {
@@ -529,9 +822,6 @@ export function classifyIntentRegex(
   }
   if (/\b(who\s+got\s+out|dismissals?|fall\s+of\s+wickets|wickets?\s+list|out\s+batters?)\b/i.test(q)) {
     return { intent: "who_got_out" };
-  }
-  if (/\b(last\s+over|previous\s+over|recent\s+over)\b/i.test(q)) {
-    return { intent: "last_over" };
   }
   if (/\b(extras?|wides?|no[- ]?balls?|byes?|leg[- ]?byes?)\b/i.test(q)) {
     return { intent: "extras" };
@@ -543,6 +833,9 @@ export function classifyIntentRegex(
   if (/\b(fours|4s|boundaries|how\s+many\s+four)\b/i.test(q)) {
     const player = fuzzyFindPlayer(q, knownPlayers) ?? undefined;
     return { intent: "fours_count", ...(player ? { player } : {}) };
+  }
+  if (/\b(last\s+over|previous\s+over|recent\s+over)\b/i.test(q)) {
+    return { intent: "last_over" };
   }
   if (/\b(current\s+batters?|who\s+is\s+batting|at\s+the\s+crease|striker|on\s+strike)\b/i.test(q)) {
     return { intent: "current_batters" };
@@ -598,22 +891,57 @@ function resolveRequestedInnings(
 function getScopedOverBalls(
   targetBalls: readonly BallRecord[],
   overScope: OverScope,
-): { overNumber: number; balls: BallRecord[] } | null {
-  if (targetBalls.length === 0) return null;
-  const maxOver = Math.max(...targetBalls.map((b) => b.overNumber));
-  let overNumber: number;
+  options?: {
+    currentOver?: number;
+    isCurrentInnings?: boolean;
+    overSummaries?: ReadonlyArray<{ overNumber: number; complete: boolean }>;
+  },
+): { overNumber: number | null; balls: BallRecord[]; emptyReason?: "no_completed_over" | "no_ball_in_current_over" } {
   if (overScope === "this") {
-    overNumber = maxOver;
-  } else if (overScope === "last") {
-    const overs = Array.from(new Set(targetBalls.map((b) => b.overNumber))).sort(
-      (a, b) => a - b,
-    );
-    overNumber = overs[overs.length - 1]!;
-  } else {
-    overNumber = overScope;
+    const overNumber =
+      options?.isCurrentInnings && options.currentOver
+        ? options.currentOver
+        : targetBalls.length > 0
+          ? Math.max(...targetBalls.map((b) => b.overNumber))
+          : 1;
+    const overBalls = targetBalls.filter((b) => b.overNumber === overNumber);
+    if (overBalls.length === 0) {
+      return { overNumber, balls: [], emptyReason: "no_ball_in_current_over" };
+    }
+    return { overNumber, balls: overBalls };
   }
-  const overBalls = targetBalls.filter((b) => b.overNumber === overNumber);
-  return { overNumber, balls: overBalls };
+
+  if (overScope === "last") {
+    const completed = options?.overSummaries
+      ? [...options.overSummaries].reverse().find((o) => o.complete)
+      : undefined;
+    let lastCompletedNum: number | null = completed?.overNumber ?? null;
+    if (lastCompletedNum === null && !options?.overSummaries) {
+      const legalByOver = new Map<number, number>();
+      for (const b of targetBalls) {
+        if (b.isLegal) {
+          legalByOver.set(b.overNumber, (legalByOver.get(b.overNumber) ?? 0) + 1);
+        }
+      }
+      const doneOvers = Array.from(legalByOver.entries())
+        .filter(([, count]) => count >= 6)
+        .map(([num]) => num)
+        .sort((a, b) => a - b);
+      lastCompletedNum = doneOvers[doneOvers.length - 1] ?? null;
+    }
+    if (lastCompletedNum === null) {
+      return { overNumber: null, balls: [], emptyReason: "no_completed_over" };
+    }
+    return {
+      overNumber: lastCompletedNum,
+      balls: targetBalls.filter((b) => b.overNumber === lastCompletedNum),
+    };
+  }
+
+  return {
+    overNumber: overScope,
+    balls: targetBalls.filter((b) => b.overNumber === overScope),
+  };
 }
 
 /**
@@ -689,8 +1017,18 @@ export function buildDeterministicAnswer(
       parsed.intent === "extras" ||
       parsed.intent === "over_runs")
   ) {
-    const overInfo = getScopedOverBalls(targetInningsBalls, scopes.overScope);
-    if (!overInfo || overInfo.balls.length === 0) {
+    const overInfo = getScopedOverBalls(targetInningsBalls, scopes.overScope, {
+      currentOver: match.currentOver,
+      isCurrentInnings: targetInnings === match.currentInnings,
+      overSummaries: targetScorecard.overSummaries,
+    });
+    if (overInfo.balls.length === 0) {
+      if (overInfo.emptyReason === "no_completed_over") {
+        return `No completed over has been bowled yet in innings ${targetInnings}.`;
+      }
+      if (overInfo.emptyReason === "no_ball_in_current_over") {
+        return `No ball has been bowled yet in this over (over ${overInfo.overNumber}, innings ${targetInnings}).`;
+      }
       return `Over ${scopes.overScope} has not been bowled yet in innings ${targetInnings}.`;
     }
     const overRuns = overInfo.balls.reduce((s, b) => s + b.runsBat + b.extras, 0);
@@ -807,11 +1145,16 @@ export function buildDeterministicAnswer(
     }
 
     case "last_over": {
-      const lastOver =
-        targetScorecard.overSummaries[targetScorecard.overSummaries.length - 1];
-      if (!lastOver) return "No over has been bowled yet.";
-      const label = lastOver.complete ? "Over" : "Current over";
-      return `${label} ${lastOver.overNumber}: ${lastOver.runs} runs, ${lastOver.wickets} wicket${lastOver.wickets === 1 ? "" : "s"} (${lastOver.legalBalls} legal ball${lastOver.legalBalls === 1 ? "" : "s"}).`;
+      if (targetScorecard.overSummaries.length === 0) {
+        return "No over has been bowled yet.";
+      }
+      const lastCompleted = [...targetScorecard.overSummaries]
+        .reverse()
+        .find((o) => o.complete);
+      if (!lastCompleted) {
+        return `No completed over has been bowled yet in innings ${targetInnings}.`;
+      }
+      return `Over ${lastCompleted.overNumber}: ${lastCompleted.runs} runs, ${lastCompleted.wickets} wicket${lastCompleted.wickets === 1 ? "" : "s"} (${lastCompleted.legalBalls} legal ball${lastCompleted.legalBalls === 1 ? "" : "s"}).`;
     }
 
     case "over_runs": {
@@ -1049,18 +1392,61 @@ export async function answerMatchQuestion(params: {
     };
   }
 
+  // Build complete lineup roster from match metadata + active ball rows.
+  const meta = getMatchMetadata(match.id, match.teamA, match.teamB, match.cycle);
+  const fullRoster = Array.from(
+    new Set([
+      ...meta.squads.teamA.map((p) => p.name),
+      ...meta.squads.teamB.map((p) => p.name),
+      ...(meta.squads.benchA ?? []).map((p) => p.name),
+      ...(meta.squads.benchB ?? []).map((p) => p.name),
+      ...fullCycleBalls.flatMap((b) => [b.striker, b.nonStriker, b.bowler]),
+    ]),
+  );
+  const activePlayers = Array.from(
+    new Set(fullCycleBalls.flatMap((b) => [b.striker, b.nonStriker, b.bowler])),
+  );
+
   // Deterministic Hindi (Devanagari + Hinglish) and Telugu (script + romanized) routing
   // so voice queries work cleanly even without a Gemini API key.
   const detectedLang = detectQueryLanguage(question);
   if (detectedLang === "hi" || detectedLang === "te") {
     const mlMatch = classifyMultilingualIntent(question, detectedLang);
     if (mlMatch) {
+      const playerCandidate =
+        mlMatch.intent === "best_bowler" ||
+        mlMatch.intent === "top_scorer" ||
+        mlMatch.intent === "who_got_out" ||
+        mlMatch.intent === "win_probability" ||
+        mlMatch.intent === "balls_left"
+          ? null
+          : extractMultilingualPlayerCandidate(question, detectedLang, match);
+
+      let resolvedPlayer: string | undefined;
+      if (playerCandidate) {
+        const matched = resolveMultilingualPlayer(
+          playerCandidate,
+          fullRoster,
+          activePlayers,
+        );
+        if (!matched) {
+          return {
+            answer: formatLocalizedUnknownPlayer(playerCandidate, detectedLang),
+            intent: "unknown",
+            source: "regex",
+            language: detectedLang,
+          };
+        }
+        resolvedPlayer = matched;
+      }
+
       const localizedAnswer = formatLocalizedAskAnswer({
         intent: mlMatch.intent,
         lang: detectedLang,
         match,
         inningsBalls,
         cycleBalls: fullCycleBalls,
+        ...(resolvedPlayer ? { player: resolvedPlayer } : {}),
       });
       if (localizedAnswer) {
         return {
@@ -1078,18 +1464,6 @@ export async function answerMatchQuestion(params: {
     overScope: extractOverScope(qLower),
     teamScope: resolveTeamScope(qLower, match),
   };
-
-  // Build complete lineup roster from match metadata + active ball rows.
-  const meta = getMatchMetadata(match.id, match.teamA, match.teamB, match.cycle);
-  const fullRoster = Array.from(
-    new Set([
-      ...meta.squads.teamA.map((p) => p.name),
-      ...meta.squads.teamB.map((p) => p.name),
-      ...(meta.squads.benchA ?? []).map((p) => p.name),
-      ...(meta.squads.benchB ?? []).map((p) => p.name),
-      ...fullCycleBalls.flatMap((b) => [b.striker, b.nonStriker, b.bowler]),
-    ]),
-  );
 
   // Guard against asking about a specific player who is NOT in this match's lineup.
   const unknownPlayer = extractExplicitUnknownPlayerName(
@@ -1159,8 +1533,27 @@ export async function answerMatchQuestion(params: {
       };
     }
     if (scopes.overScope !== undefined) {
-      const overInfo = getScopedOverBalls(tBalls, scopes.overScope);
-      if (!overInfo || overInfo.balls.length === 0) {
+      const scForOvers = computeScorecard(tBalls, { maxOvers: match.maxOvers });
+      const overInfo = getScopedOverBalls(tBalls, scopes.overScope, {
+        currentOver: match.currentOver,
+        isCurrentInnings: targetInnings === match.currentInnings,
+        overSummaries: scForOvers.overSummaries,
+      });
+      if (overInfo.balls.length === 0) {
+        if (overInfo.emptyReason === "no_completed_over") {
+          return {
+            answer: `No completed over has been bowled yet in innings ${targetInnings}.`,
+            intent: "wickets_lost",
+            source: "regex",
+          };
+        }
+        if (overInfo.emptyReason === "no_ball_in_current_over") {
+          return {
+            answer: `No ball has been bowled yet in this over (over ${overInfo.overNumber}, innings ${targetInnings}).`,
+            intent: "wickets_lost",
+            source: "regex",
+          };
+        }
         return {
           answer: `Over ${scopes.overScope} has not been bowled yet in innings ${targetInnings}.`,
           intent: "wickets_lost",
@@ -1183,9 +1576,6 @@ export async function answerMatchQuestion(params: {
   }
 
   // 1. Layer 1: Fast-path deterministic regex router (zero LLM cost).
-  const activePlayers = Array.from(
-    new Set(fullCycleBalls.flatMap((b) => [b.striker, b.nonStriker, b.bowler])),
-  );
   const regexIntent = classifyIntentRegex(question, activePlayers);
   if (regexIntent) {
     return {
