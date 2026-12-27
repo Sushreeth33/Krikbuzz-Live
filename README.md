@@ -178,7 +178,7 @@ WS_URL=wss://your-domain/ws MATCH_ID=demo CLIENTS=50 DURATION_MS=15000 \
 
 ---
 
-## Walkthrough Reference Notes
+## Key Design Notes & FAQ
 
 1. **How does a reconnecting fan get missed balls?** (`apps/server/src/ws/hub.ts`)
    Every ball receives a durable monotonic `seq` in PostgreSQL before broadcast. On reconnect with `?since=lastSeq`, the hub checks `matchExists()`, sends `hello`, pages older history from PostgreSQL up to `WS_MAX_REPLAY_GAP = 5,000` (100 rows/page with `bufferedAmount` backpressure), then in **one synchronous Node turn** flushes remaining balls from the 1,000-ball memory ring and joins the live room. Gaps exceeding `5,000` send **only** `match_reset` so the client resyncs cleanly via HTTP snapshot.
