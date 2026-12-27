@@ -44,6 +44,12 @@ import {
 } from "./modules/ai/summary.js";
 import { createRedisAskIntentCache } from "./modules/ai/ask.js";
 import {
+  asClusterCountRedis,
+  getClusterViewerCount,
+  publishLocalViewerCount,
+  removeLocalViewerCount,
+} from "./modules/ai/grounding.js";
+import {
   createAiRouter,
   createPgAskDataProvider,
 } from "./modules/ai/routes.js";
@@ -226,19 +232,24 @@ async function startServer(): Promise<void> {
       previousInningsBalls,
     }) => {
       // NEVER await LLM calls on the ball broadcast path.
-      // Auto-idle guard: skip background AI commentary calls when 0 WS clients are connected.
-      if (hub.getTotalClientCount() > 0) {
-        void upgradeBallCommentary(ball, {
-          store: commentaryStore,
-          gemini,
-          publishEvent,
-        }).catch((err) => {
+      // Cross-instance auto-idle guard: check cluster-wide WS viewer count in Redis
+      // so fans connected solely to the standby instance still get AI commentary.
+      const clusterRedis = asClusterCountRedis(redis.redisPub);
+      void getClusterViewerCount(clusterRedis, hub.getTotalClientCount())
+        .then((viewerCount) => {
+          if (viewerCount <= 0) return;
+          return upgradeBallCommentary(ball, {
+            store: commentaryStore,
+            gemini,
+            publishEvent,
+          });
+        })
+        .catch((err) => {
           console.warn(
             "[ai-commentary] async upgrade failed:",
             err instanceof Error ? err.message : err,
           );
         });
-      }
 
       // Dispatch wicket push on whichever instance records the wicket
       // (including admin-bowled wickets on a standby instance).
@@ -369,9 +380,24 @@ async function startServer(): Promise<void> {
 
   hub.startReconciliation();
 
+  const clusterCountRedis = asClusterCountRedis(redis.redisPub);
+  const viewerHeartbeat = setInterval(() => {
+    void publishLocalViewerCount(
+      clusterCountRedis,
+      env.INSTANCE_ID,
+      hub.getTotalClientCount(),
+    );
+  }, 5_000);
+  viewerHeartbeat.unref();
+
   server.listen(env.PORT, "0.0.0.0", () => {
     console.log(
       `[krikbuzz-server] instance=${env.INSTANCE_ID} listening on :${env.PORT}`,
+    );
+    void publishLocalViewerCount(
+      clusterCountRedis,
+      env.INSTANCE_ID,
+      hub.getTotalClientCount(),
     );
     if (env.ENABLE_SIMULATOR) {
       void advisoryLock.start().catch((err) => {
@@ -383,8 +409,10 @@ async function startServer(): Promise<void> {
 
   const shutdown = (signal: string) => {
     console.log(`[krikbuzz-server] received ${signal}, shutting down...`);
+    clearInterval(viewerHeartbeat);
     simulatorLoop.stop();
     void Promise.allSettled([
+      removeLocalViewerCount(clusterCountRedis, env.INSTANCE_ID),
       advisoryLock.stop(),
       wsServer.close(),
       redis.close(),

@@ -8,6 +8,10 @@ import {
 import type { AppDatabase } from "../../db/index.js";
 import { inningsSummaries } from "../../db/schema.js";
 import type { GeminiClient } from "./gemini.js";
+import {
+  buildSummaryAllowedNumbers,
+  verifyGeneratedNumbers,
+} from "./grounding.js";
 
 const geminiSummarySchema = z.object({
   headline: z.string().trim().min(5).max(140),
@@ -139,6 +143,7 @@ export function buildDeterministicHighlights(
   summary: string;
   highlights: string[];
   facts: Record<string, unknown>;
+  scorecard: ReturnType<typeof computeScorecard>;
 } {
   const scorecard = computeScorecard(inningsBalls, {
     maxOvers: options.maxOvers,
@@ -198,7 +203,9 @@ export function buildDeterministicHighlights(
       topBowlers,
       biggestOver,
       wicketsFallen: scorecard.fallOfWickets.length,
+      ...(options.target !== null ? { target: options.target } : {}),
     },
+    scorecard,
   };
 }
 
@@ -248,9 +255,25 @@ export async function generateAndPersistInningsSummary(params: {
       try {
         const parsed = geminiSummarySchema.safeParse(JSON.parse(res.text));
         if (parsed.success) {
-          headline = parsed.data.headline;
-          summary = parsed.data.summary;
-          highlights = parsed.data.highlights;
+          const allowedNums = buildSummaryAllowedNumbers(
+            fallback.facts,
+            fallback.scorecard,
+          );
+          const combined = [
+            parsed.data.headline,
+            parsed.data.summary,
+            ...parsed.data.highlights,
+          ].join(" ");
+          const check = verifyGeneratedNumbers(combined, allowedNums);
+          if (check.valid) {
+            headline = parsed.data.headline;
+            summary = parsed.data.summary;
+            highlights = parsed.data.highlights;
+          } else {
+            console.warn(
+              `[ai-summary] discarding ungrounded LLM summary for ${params.matchId} c=${params.cycle} inn=${params.innings} (ungrounded: ${check.ungrounded.join(", ")})`,
+            );
+          }
         }
       } catch {
         // Keep deterministic template fallback.

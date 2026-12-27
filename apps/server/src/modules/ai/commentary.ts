@@ -10,6 +10,7 @@ import {
 import type { AppDatabase } from "../../db/index.js";
 import { balls, commentaryCache } from "../../db/schema.js";
 import type { GeminiClient } from "./gemini.js";
+import { buildBallAllowedNumbers, verifyGeneratedNumbers } from "./grounding.js";
 
 const commentaryLineSchema = z.object({
   line: z.string().trim().min(5).max(280),
@@ -203,6 +204,38 @@ export async function upgradeBallCommentary(
 
       if (!englishLine) {
         continue;
+      }
+
+      const allowedNums = buildBallAllowedNumbers(ball);
+      const enCheck = verifyGeneratedNumbers(englishLine, allowedNums);
+      if (!enCheck.valid) {
+        console.warn(
+          `[ai-commentary] discarding ungrounded LLM line for seq=${ball.seq} (ungrounded: ${enCheck.ungrounded.join(", ")})`,
+        );
+        return { updated: false, source: "skipped" };
+      }
+      if (translations) {
+        if (
+          translations.hi &&
+          !verifyGeneratedNumbers(translations.hi, allowedNums).valid
+        ) {
+          console.warn(
+            `[ai-commentary] dropping ungrounded HI translation for seq=${ball.seq}`,
+          );
+          delete translations.hi;
+        }
+        if (
+          translations.te &&
+          !verifyGeneratedNumbers(translations.te, allowedNums).valid
+        ) {
+          console.warn(
+            `[ai-commentary] dropping ungrounded TE translation for seq=${ball.seq}`,
+          );
+          delete translations.te;
+        }
+        if (!translations.hi && !translations.te) {
+          translations = undefined;
+        }
       }
 
       await deps.store.saveCachedLine(inputHash, englishLine);
