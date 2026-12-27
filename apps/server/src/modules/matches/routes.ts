@@ -13,6 +13,7 @@ import type { AppDatabase } from "../../db/index.js";
 import { balls, inningsSummaries, matches } from "../../db/schema.js";
 import { getMatchMetadata } from "../engine/scripts.js";
 import {
+  InvalidSimulationInputError,
   MatchNotFoundError,
   mapBallRow,
   type BowlResult,
@@ -280,6 +281,10 @@ export function createMatchesRouter(deps: MatchesRouterDeps): Router {
         const result = await bowlNextDelivery(matchId, parsed.data);
         res.status(201).json(result);
       } catch (err) {
+        if (err instanceof InvalidSimulationInputError) {
+          res.status(400).json({ error: err.message });
+          return;
+        }
         if (err instanceof MatchNotFoundError) {
           res.status(404).json({ error: err.message });
           return;

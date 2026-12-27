@@ -4,6 +4,7 @@ import {
   computeNextStrike,
   computeScorecard,
   isLegalDelivery,
+  simulateBallOverrideSchema,
   type BallRecord,
   type ExtraType,
   type Scorecard,
@@ -62,6 +63,58 @@ export class MatchNotFoundError extends Error {
     super(`Match "${matchId}" not found`);
     this.name = "MatchNotFoundError";
   }
+}
+
+export class InvalidSimulationInputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidSimulationInputError";
+  }
+}
+
+const BOWLER_CREDITED_DISMISSALS = new Set([
+  "bowled",
+  "caught",
+  "lbw",
+  "stumped",
+  "hit_wicket",
+]);
+
+const INVALID_WIDE_DISMISSALS = new Set([
+  "bowled",
+  "lbw",
+  "caught",
+  "hit_wicket",
+]);
+
+const INVALID_NOBALL_DISMISSALS = new Set([
+  "bowled",
+  "lbw",
+  "caught",
+  "stumped",
+]);
+
+const INVALID_BYE_DISMISSALS = new Set([
+  "bowled",
+  "lbw",
+  "caught",
+  "stumped",
+]);
+
+/**
+ * Pure free-hit detector:
+ * After a `noball`, the next legal delivery is a free hit (persisting across
+ * any intervening wides/no-balls until a legal delivery completes).
+ */
+export function isNextDeliveryFreeHit(
+  inningsBalls: ReadonlyArray<{ extraType: string | null; isLegal: boolean }>,
+): boolean {
+  for (let i = inningsBalls.length - 1; i >= 0; i -= 1) {
+    const b = inningsBalls[i]!;
+    if (b.extraType === "noball") return true;
+    if (b.isLegal) return false;
+  }
+  return false;
 }
 
 export function mapBallRow(row: typeof balls.$inferSelect): BallRecord {
@@ -183,24 +236,94 @@ export function createSimulatorService(
       }
 
       const scripted = getScriptedDelivery(cycle, innings, inningsBalls.length);
+      const isFreeHit = isNextDeliveryFreeHit(inningsBalls);
 
       const extraType: ExtraType | null =
         override?.extraType !== undefined
           ? override.extraType
           : scripted.extraType;
-      const runsBat = override?.runsBat ?? scripted.runsBat;
+
+      // Clear conflicting scripted runsOffBat when override changes extraType.
+      let runsBat =
+        override?.runsBat !== undefined ? override.runsBat : scripted.runsBat;
+      if (
+        (extraType === "wide" || extraType === "bye" || extraType === "legbye") &&
+        override?.runsBat === undefined
+      ) {
+        runsBat = 0;
+      }
+
       const extras =
         override?.extras !== undefined
           ? override.extras
           : extraType !== null
             ? Math.max(1, scripted.extras)
             : 0;
-      const isWicket = override?.isWicket ?? scripted.isWicket;
-      const wicketType = isWicket
+
+      let isWicket = override?.isWicket ?? scripted.isWicket;
+      let wicketType = isWicket
         ? override?.wicketType !== undefined
           ? override.wicketType
           : scripted.wicketType ?? "caught"
         : null;
+
+      // Suppress incompatible scripted dismissals when override changes extraType
+      // or when the delivery is a free hit (only run_out allowed on a free hit).
+      if (isWicket && override?.isWicket === undefined && wicketType) {
+        const wt = wicketType.trim().toLowerCase();
+        const incompatible =
+          (isFreeHit && BOWLER_CREDITED_DISMISSALS.has(wt)) ||
+          (extraType === "wide" && INVALID_WIDE_DISMISSALS.has(wt)) ||
+          (extraType === "noball" && INVALID_NOBALL_DISMISSALS.has(wt)) ||
+          ((extraType === "bye" || extraType === "legbye") &&
+            INVALID_BYE_DISMISSALS.has(wt));
+        if (incompatible) {
+          isWicket = false;
+          wicketType = null;
+        }
+      }
+
+      // Enforce free-hit rule on explicit overrides too.
+      if (isFreeHit && isWicket && wicketType) {
+        const wt = wicketType.trim().toLowerCase();
+        if (BOWLER_CREDITED_DISMISSALS.has(wt)) {
+          throw new InvalidSimulationInputError(
+            `Dismissal "${wicketType}" is not allowed on a free hit (only run_out is valid).`,
+          );
+        }
+      }
+
+      // Validate the final merged ball against cross-field cricket rules.
+      const mergedValidation = simulateBallOverrideSchema.safeParse({
+        runsBat,
+        extras,
+        extraType,
+        isWicket,
+        wicketType,
+      });
+      if (!mergedValidation.success) {
+        const msg =
+          mergedValidation.error.issues[0]?.message ??
+          "Merged delivery violates cricket rules.";
+        throw new InvalidSimulationInputError(msg);
+      }
+
+      // Validate overridden player names against the active match rosters.
+      if (override?.striker && !battingSquad.includes(override.striker)) {
+        throw new InvalidSimulationInputError(
+          `Unknown batter "${override.striker}" for batting team.`,
+        );
+      }
+      if (override?.nonStriker && !battingSquad.includes(override.nonStriker)) {
+        throw new InvalidSimulationInputError(
+          `Unknown non-striker "${override.nonStriker}" for batting team.`,
+        );
+      }
+      if (override?.bowler && !bowlingSquad.includes(override.bowler)) {
+        throw new InvalidSimulationInputError(
+          `Unknown bowler "${override.bowler}" for bowling team.`,
+        );
+      }
 
       const resolvedStriker = override?.striker ?? striker;
       const resolvedNonStriker = override?.nonStriker ?? nonStriker;

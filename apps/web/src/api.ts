@@ -140,14 +140,32 @@ export async function fetchMatchSnapshot(
 export async function fetchBallsSinceApi(
   matchId: string,
   since: number,
-  limit = 120,
+  limit = 1000,
   signal?: AbortSignal,
 ): Promise<BallRecord[]> {
-  const { data } = await apiRequest<{ balls: BallRecord[] }>(
-    `/api/matches/${encodeURIComponent(matchId)}/balls?since=${since}&limit=${limit}`,
-    { signal },
-  );
-  return data.balls;
+  const allBalls: BallRecord[] = [];
+  let cursor = since;
+  const MAX_PAGES = 10;
+
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const { data } = await apiRequest<{
+      balls: BallRecord[];
+      hasMore?: boolean;
+      nextSince?: number;
+    }>(
+      `/api/matches/${encodeURIComponent(matchId)}/balls?since=${cursor}&limit=${limit}`,
+      { signal },
+    );
+    allBalls.push(...data.balls);
+    if (!data.hasMore || data.balls.length === 0) {
+      break;
+    }
+    const next = data.nextSince ?? data.balls[data.balls.length - 1]!.seq;
+    if (next <= cursor) break;
+    cursor = next;
+  }
+
+  return allBalls;
 }
 
 export async function fetchHealth(): Promise<string | null> {

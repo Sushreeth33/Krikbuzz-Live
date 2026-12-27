@@ -97,7 +97,7 @@ export function PredictTab(props: {
           </div>
           {openWindow && (
             <span className="shrink-0 rounded-full border border-[#2563A8]/30 bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-bold text-[#2563A8] tabular-nums">
-              C{openWindow.cycle} · Inn {openWindow.innings} · Over {openWindow.over}
+              Next Open: Innings {openWindow.innings} · Over {openWindow.over}
             </span>
           )}
         </div>

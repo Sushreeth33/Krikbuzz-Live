@@ -42,8 +42,16 @@ export function useMatchSocket(params: {
   const [instanceId, setInstanceId] = useState<string | null>(null);
 
   const lastSeqRef = useRef<number>(initialSeq);
+  const lastMatchIdRef = useRef<string>(matchId);
   const handlersRef = useRef<MatchSocketHandlers>(handlers);
   handlersRef.current = handlers;
+
+  // Reset cursor immediately when switching matches so the old match's seq
+  // is never sent for the new match.
+  if (lastMatchIdRef.current !== matchId) {
+    lastMatchIdRef.current = matchId;
+    lastSeqRef.current = 0;
+  }
 
   useEffect(() => {
     if (initialSeq > lastSeqRef.current) {

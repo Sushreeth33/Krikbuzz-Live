@@ -22,7 +22,10 @@ import {
   createSimulatorService,
 } from "./modules/engine/simulator.js";
 import { createMatchesRouter } from "./modules/matches/routes.js";
-import { createPredictionsRouter } from "./modules/predictions/routes.js";
+import {
+  createPredictionsRouter,
+  invalidateLeaderboardCache,
+} from "./modules/predictions/routes.js";
 import { createPgPredictionStore } from "./modules/predictions/service.js";
 import { createChatRouter } from "./modules/chat/routes.js";
 import { createPgChatStore } from "./modules/chat/store.js";
@@ -172,12 +175,17 @@ async function startServer(): Promise<void> {
   const authRouter = createAuthRouter(userStore, {
     jwtSecret: env.JWT_SECRET,
     jwtExpiresIn: env.JWT_EXPIRES_IN,
+    signupRateLimitMax: env.SIGNUP_RATE_LIMIT_MAX,
+    signupRateLimitWindowMs: env.SIGNUP_RATE_LIMIT_WINDOW_MS,
   });
 
   const publishEvent = async (
     matchId: string,
     event: WsServerEvent | (Record<string, unknown> & { type: string }),
   ) => {
+    if (event.type === "leaderboard_update") {
+      invalidateLeaderboardCache(matchId);
+    }
     if (redis.redisPub.status === "ready") {
       await redis.redisPub.publish(
         `match:${matchId}:events`,

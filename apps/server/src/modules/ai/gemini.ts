@@ -20,6 +20,7 @@ export interface GeminiJsonCallOptions {
   systemInstruction?: string;
   timeoutMs?: number;
   skipCooldownOnTimeout?: boolean;
+  maxModels?: number;
 }
 
 export interface GeminiJsonCallResult {
@@ -222,7 +223,7 @@ export function createGeminiClient(options: {
     }
 
     const timeoutMs = callOptions.timeoutMs ?? DEFAULT_GEMINI_TIMEOUT_MS;
-    const availableModels = modelChain.filter((m) => {
+    const eligibleModels = modelChain.filter((m) => {
       const until = cooldownUntil.get(m);
       if (until === undefined) return true;
       if (nowFn() >= until) {
@@ -231,6 +232,10 @@ export function createGeminiClient(options: {
       }
       return false;
     });
+    const availableModels =
+      callOptions.maxModels !== undefined && callOptions.maxModels > 0
+        ? eligibleModels.slice(0, callOptions.maxModels)
+        : eligibleModels;
 
     if (availableModels.length === 0) {
       return {

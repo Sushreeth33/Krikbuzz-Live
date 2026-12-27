@@ -104,6 +104,7 @@ function mapPredictionRow(
 }
 
 export interface PredictionStore {
+  matchExists?(matchId: string): Promise<boolean>;
   createWithShareLock(params: {
     matchId: string;
     userId: string;
@@ -123,6 +124,15 @@ export interface PredictionStore {
 
 export function createPgPredictionStore(db: AppDatabase): PredictionStore {
   return {
+    async matchExists(matchId: string): Promise<boolean> {
+      const [row] = await db
+        .select({ id: matches.id })
+        .from(matches)
+        .where(eq(matches.id, matchId))
+        .limit(1);
+      return Boolean(row);
+    },
+
     async createWithShareLock(params): Promise<PredictionRecord> {
       try {
         return await db.transaction(async (tx) => {

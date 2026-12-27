@@ -2,6 +2,15 @@ import { z } from "zod";
 import { DEFAULT_INSTANCE_ID } from "@krikbuzz/shared";
 
 export const DEV_FALLBACK_JWT_SECRET = "dev-only-change-me-krikbuzz-jwt-secret";
+const KNOWN_PLACEHOLDER_SECRETS = new Set([
+  DEV_FALLBACK_JWT_SECRET,
+  "change-me-to-a-long-random-secret-in-production",
+]);
+const PLACEHOLDER_SECRET_FRAGMENTS = [
+  "change-me",
+  "placeholder",
+  "dev-secret",
+];
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -14,6 +23,12 @@ const envSchema = z.object({
   REDIS_URL: z.string().url().default("redis://localhost:6379"),
   JWT_SECRET: z.string().min(16).default(DEV_FALLBACK_JWT_SECRET),
   JWT_EXPIRES_IN: z.string().min(1).default("7d"),
+  SIGNUP_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+  SIGNUP_RATE_LIMIT_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(15 * 60_000),
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().min(8).optional(),
   ADMIN_NAME: z.string().min(1).default("Krikbuzz Admin"),
@@ -35,10 +50,16 @@ export type AppEnv = z.infer<typeof envSchema>;
 export function parseEnv(raw: NodeJS.ProcessEnv): AppEnv {
   const parsed = envSchema.parse(raw);
   if (parsed.NODE_ENV === "production") {
-    const rawSecret = raw.JWT_SECRET?.trim();
-    if (!rawSecret || rawSecret === DEV_FALLBACK_JWT_SECRET) {
+    const rawSecret = raw.JWT_SECRET?.trim() ?? "";
+    const lowered = rawSecret.toLowerCase();
+    const isPlaceholder =
+      !rawSecret ||
+      rawSecret.length < 24 ||
+      KNOWN_PLACEHOLDER_SECRETS.has(rawSecret) ||
+      PLACEHOLDER_SECRET_FRAGMENTS.some((frag) => lowered.includes(frag));
+    if (isPlaceholder) {
       throw new Error(
-        "FATAL: JWT_SECRET must be explicitly set to a strong non-default secret in production.",
+        "FATAL: JWT_SECRET must be at least 24 characters and must not be a placeholder/default secret in production.",
       );
     }
   }

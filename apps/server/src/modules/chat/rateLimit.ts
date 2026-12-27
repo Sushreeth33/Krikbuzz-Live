@@ -91,6 +91,18 @@ export function createInMemoryChatRateLimiter(
   windowMs = CHAT_RL_WINDOW_MS,
 ): ChatRateLimiter {
   const buckets = new Map<string, Array<{ member: string; ts: number }>>();
+  const pruneTimer = setInterval(() => {
+    const cutoff = Date.now() - windowMs;
+    for (const [key, entries] of buckets.entries()) {
+      const fresh = entries.filter((entry) => entry.ts > cutoff);
+      if (fresh.length === 0) {
+        buckets.delete(key);
+      } else {
+        buckets.set(key, fresh);
+      }
+    }
+  }, Math.max(windowMs, 60_000));
+  pruneTimer.unref();
 
   return {
     async check(userId: string): Promise<RateLimitResult> {

@@ -113,7 +113,7 @@ describe("Milestone 6: Wicket Web Push Routes & Throttling", () => {
       "1h",
     );
 
-    const endpoint = "https://push.example.com/sub/123";
+    const endpoint = "https://fcm.googleapis.com/fcm/send/sub-123";
     const subRes = await request(app)
       .post("/api/push/subscribe")
       .set("Authorization", `Bearer ${token}`)
@@ -139,7 +139,7 @@ describe("Milestone 6: Wicket Web Push Routes & Throttling", () => {
     expect(byEndpoint.size).toBe(0);
   });
 
-  it("enforces 2-minute throttle per subscription and auto-deletes 404/410 endpoints", async () => {
+  it("deduplicates identical matchId:seq, applies short 5s guard, and auto-deletes 404/410 endpoints", async () => {
     const { store, byEndpoint } = createInMemoryPushStore();
     await store.upsert({
       userId: crypto.randomUUID(),

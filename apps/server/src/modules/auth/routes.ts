@@ -73,6 +73,18 @@ export function createAuthMiddleware(jwtSecret: string) {
 
 function createLoginRateLimiter(maxAttempts: number, windowMs: number) {
   const attempts = new Map<string, number[]>();
+  const pruneTimer = setInterval(() => {
+    const cutoff = Date.now() - windowMs;
+    for (const [key, timestamps] of attempts.entries()) {
+      const fresh = timestamps.filter((ts) => ts > cutoff);
+      if (fresh.length === 0) {
+        attempts.delete(key);
+      } else {
+        attempts.set(key, fresh);
+      }
+    }
+  }, Math.max(windowMs, 60_000));
+  pruneTimer.unref();
 
   return (key: string): boolean => {
     const now = Date.now();
@@ -105,26 +117,30 @@ export function createAuthRouter(
     config.loginRateLimitWindowMs ?? 60_000,
   );
   const checkSignupLimit = createLoginRateLimiter(
-    config.signupRateLimitMax ?? 10,
+    config.signupRateLimitMax ?? 100,
     config.signupRateLimitWindowMs ?? 15 * 60_000,
   );
 
   router.post("/signup", async (req: Request, res: Response) => {
-    const signupIp = req.ip ?? "unknown";
-    if (!checkSignupLimit(signupIp)) {
-      res.setHeader("Retry-After", "900");
-      res
-        .status(429)
-        .json({ error: "Too many signups from this IP. Please try again later." });
-      return;
-    }
-
+    // Validate body BEFORE incrementing signup limiter so typos don't burn quota.
     const parsed = signupRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
         error: "Invalid signup payload",
         details: parsed.error.flatten().fieldErrors,
       });
+      return;
+    }
+
+    const signupIp = req.ip ?? "unknown";
+    if (!checkSignupLimit(signupIp)) {
+      res.setHeader(
+        "Retry-After",
+        String(Math.ceil((config.signupRateLimitWindowMs ?? 15 * 60_000) / 1000)),
+      );
+      res
+        .status(429)
+        .json({ error: "Too many signups from this IP. Please try again later." });
       return;
     }
 

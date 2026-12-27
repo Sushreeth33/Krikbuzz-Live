@@ -7,10 +7,42 @@ import {
   type PushSubscriptionStore,
 } from "./service.js";
 
+const EXACT_PUSH_HOSTS = new Set([
+  "fcm.googleapis.com",
+  "android.googleapis.com",
+  "updates.push.services.mozilla.com",
+  "push.services.mozilla.com",
+  "web.push.apple.com",
+]);
+
+const PUSH_HOST_SUFFIXES = [
+  ".push.apple.com",
+  ".notify.windows.com",
+  ".push.services.mozilla.com",
+];
+
+export function isAllowedPushEndpoint(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (EXACT_PUSH_HOSTS.has(host)) return true;
+    return PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+  } catch {
+    return false;
+  }
+}
+
 const subscribeBodySchema = z.object({
   matchId: z.string().trim().min(1).max(64).default("demo"),
   subscription: z.object({
-    endpoint: z.string().url().max(2048),
+    endpoint: z
+      .string()
+      .url()
+      .max(2048)
+      .refine(isAllowedPushEndpoint, {
+        message: "Push endpoint must use HTTPS on a recognized Web Push service host.",
+      }),
     keys: z.object({
       p256dh: z.string().min(1).max(512),
       auth: z.string().min(1).max(256),

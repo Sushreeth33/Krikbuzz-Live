@@ -83,6 +83,19 @@ export function createPgAskDataProvider(db: AppDatabase): AskDataProvider {
 
 function createSimpleRateLimiter(maxRequests: number, windowMs: number) {
   const hits = new Map<string, number[]>();
+  const pruneTimer = setInterval(() => {
+    const cutoff = Date.now() - windowMs;
+    for (const [key, timestamps] of hits.entries()) {
+      const fresh = timestamps.filter((ts) => ts > cutoff);
+      if (fresh.length === 0) {
+        hits.delete(key);
+      } else {
+        hits.set(key, fresh);
+      }
+    }
+  }, Math.max(windowMs, 60_000));
+  pruneTimer.unref();
+
   return (key: string): boolean => {
     const now = Date.now();
     const cutoff = now - windowMs;

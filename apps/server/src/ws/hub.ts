@@ -13,6 +13,8 @@ import {
   type WsHelloEvent,
   type WsServerEvent,
 } from "@krikbuzz/shared";
+
+export const WS_MAX_REPLAY_GAP = 5_000;
 import type { AppDatabase } from "../db/index.js";
 import { balls, matches } from "../db/schema.js";
 import { mapBallRow } from "../modules/engine/simulator.js";
@@ -477,10 +479,11 @@ export class WsHub {
 
     let cursor = since;
 
-    // Guard unbounded replay when `since` is 0/omitted or far behind the ring.
-    // Cap WS replay to a bounded window (at least WS_RING_SIZE = 1,000 balls);
-    // older gaps instruct the client to resync cleanly via the HTTP snapshot.
-    const maxReplayWindow = Math.max(this.ringSize, WS_RING_SIZE);
+    // Guard unbounded replay when `since` is far behind the server head.
+    // Replay gaps up to WS_MAX_REPLAY_GAP (5,000 balls) page cleanly from DB;
+    // gaps exceeding WS_MAX_REPLAY_GAP send ONLY `match_reset` (no un-backpressured
+    // ring dump that could rewind or flood the client).
+    const maxReplayWindow = Math.max(this.ringSize, WS_MAX_REPLAY_GAP);
     const oldestInRing = state.ring[0]?.seq;
     if (
       oldestInRing !== undefined &&
@@ -494,24 +497,10 @@ export class WsHub {
           lastSeq: state.lastSeq,
         }),
       );
-      if (ws.readyState !== WebSocket.OPEN) {
-        return;
-      }
-      // Stream the bounded ring window synchronously and attach to live room.
-      for (const ball of state.ring) {
-        ws.send(
-          serializeFrame({
-            type: "ball",
-            seq: ball.seq,
-            ball,
-          }),
-        );
-      }
-      state.clients.add(ws);
       return;
     }
 
-    // Phase 1: Paged old history replay (NEVER applies 1 MB live cutoff).
+    // Phase 1: Paged old history replay with backpressure checks.
     while (ws.readyState === WebSocket.OPEN) {
       const oldestInRing = state.ring[0]?.seq;
       if (oldestInRing === undefined || cursor >= oldestInRing - 1) {
@@ -534,6 +523,10 @@ export class WsHub {
         if (ball.seq <= cursor) continue;
         if (ball.seq >= currentOldest) {
           break;
+        }
+        if (ws.bufferedAmount > this.backpressureLimitBytes) {
+          ws.terminate();
+          return;
         }
         const ok = await sendAsync(
           ws,
@@ -562,6 +555,10 @@ export class WsHub {
     // Phase 2: SYNCHRONOUS ring-to-live handoff (zero `await` between loop & add).
     for (const ball of state.ring) {
       if (ball.seq > cursor) {
+        if (ws.bufferedAmount > this.backpressureLimitBytes) {
+          ws.terminate();
+          return;
+        }
         ws.send(
           serializeFrame({
             type: "ball",

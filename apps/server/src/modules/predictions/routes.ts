@@ -5,11 +5,29 @@ import { verifyAuthToken } from "../auth/jwt.js";
 import {
   PredictionConflictError,
   PredictionMatchNotFoundError,
+  type LeaderboardEntry,
   type PredictionStore,
 } from "./service.js";
 
 function extractParam(raw: string | string[] | undefined): string {
   return Array.isArray(raw) ? raw[0] ?? "" : raw ?? "";
+}
+
+const LEADERBOARD_CACHE_TTL_MS = 10_000;
+
+interface CachedLeaderboard {
+  entries: LeaderboardEntry[];
+  expiresAt: number;
+}
+
+const leaderboardCache = new Map<string, CachedLeaderboard>();
+
+export function invalidateLeaderboardCache(matchId?: string): void {
+  if (matchId) {
+    leaderboardCache.delete(matchId);
+  } else {
+    leaderboardCache.clear();
+  }
 }
 
 export function createPredictionsRouter(deps: {
@@ -77,6 +95,15 @@ export function createPredictionsRouter(deps: {
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const matchId = extractParam(req.params.id);
+
+        if (store.matchExists) {
+          const exists = await store.matchExists(matchId);
+          if (!exists) {
+            res.status(404).json({ error: `Match "${matchId}" not found` });
+            return;
+          }
+        }
+
         let viewerUserId: string | undefined;
         const header = req.headers.authorization;
         if (header && header.startsWith("Bearer ")) {
@@ -90,10 +117,28 @@ export function createPredictionsRouter(deps: {
           }
         }
 
+        // Short-TTL leaderboard cache for anonymous reads; invalidated on settlement.
+        const now = Date.now();
+        if (!viewerUserId) {
+          const cached = leaderboardCache.get(matchId);
+          if (cached && cached.expiresAt > now) {
+            res.status(200).json({
+              leaderboard: cached.entries,
+              viewerRank: null,
+            });
+            return;
+          }
+        }
+
         const { entries, viewerRank } = await store.getLeaderboard(
           matchId,
           viewerUserId,
         );
+        leaderboardCache.set(matchId, {
+          entries,
+          expiresAt: now + LEADERBOARD_CACHE_TTL_MS,
+        });
+
         res.status(200).json({
           leaderboard: entries,
           viewerRank,
