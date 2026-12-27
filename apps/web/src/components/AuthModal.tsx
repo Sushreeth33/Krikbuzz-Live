@@ -26,6 +26,11 @@ export function AuthModal(props: {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const emailInputRef = useRef<HTMLInputElement | null>(null);
   const triggerElementRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -44,7 +49,7 @@ export function AuthModal(props: {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (shouldCloseOnKey(event.key)) {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -79,7 +84,7 @@ export function AuthModal(props: {
       document.removeEventListener("keydown", handleKeyDown);
       triggerElementRef.current?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

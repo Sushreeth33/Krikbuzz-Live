@@ -490,13 +490,16 @@ export class WsHub {
       state.lastSeq - cursor > maxReplayWindow &&
       cursor < oldestInRing - 1
     ) {
-      await sendAsync(
+      const resetOk = await sendAsync(
         ws,
         serializeFrame({
           type: "match_reset",
           lastSeq: state.lastSeq,
         }),
       );
+      if (resetOk && ws.readyState === WebSocket.OPEN) {
+        state.clients.add(ws);
+      }
       return;
     }
 

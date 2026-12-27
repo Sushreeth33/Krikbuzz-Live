@@ -52,9 +52,16 @@ const envSchema = z.object({
 export type AppEnv = z.infer<typeof envSchema>;
 
 export function parseEnv(raw: NodeJS.ProcessEnv): AppEnv {
-  const parsed = envSchema.parse(raw);
+  const cleaned: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (value !== undefined && value.trim() !== "") {
+      cleaned[key] = value;
+    }
+  }
+
+  const parsed = envSchema.parse(cleaned);
   if (parsed.NODE_ENV === "production") {
-    const rawSecret = raw.JWT_SECRET?.trim() ?? "";
+    const rawSecret = cleaned.JWT_SECRET?.trim() ?? "";
     const lowered = rawSecret.toLowerCase();
     const isPlaceholder =
       !rawSecret ||

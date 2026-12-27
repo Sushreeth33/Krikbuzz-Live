@@ -26,6 +26,7 @@ RUN npm ci --omit=dev --workspace=@krikbuzz/shared --workspace=@krikbuzz/server
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder /app/apps/server/dist ./apps/server/dist
 COPY apps/server/drizzle.config.ts ./apps/server/drizzle.config.ts
+COPY apps/server/drizzle ./apps/server/drizzle
 COPY apps/server/src/db/schema.ts ./apps/server/src/db/schema.ts
 
 EXPOSE 4000

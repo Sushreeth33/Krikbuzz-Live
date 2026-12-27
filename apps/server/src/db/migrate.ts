@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 
 const MIGRATION_LOCK_KEY = 824_193_701;
+const BASELINE_MIGRATION = "0000_young_metal_master.sql";
 
 export interface MigrationQueryClient {
   query(sql: string, params?: unknown[]): Promise<{ rows: Array<Record<string, unknown>> }>;
@@ -43,6 +44,20 @@ export async function applyMigrationsWithClient(
   const alreadyApplied = new Set(
     appliedRows.rows.map((r) => String(r.filename)),
   );
+
+  // Baseline databases created before schema_migrations existed so 0001+ still run.
+  if (alreadyApplied.size === 0 && files.includes(BASELINE_MIGRATION)) {
+    const existing = await client.query(
+      `SELECT to_regclass('public.balls') AS balls_table;`,
+    );
+    if (existing.rows[0]?.balls_table) {
+      await client.query(
+        `INSERT INTO "schema_migrations" ("filename") VALUES ($1) ON CONFLICT DO NOTHING;`,
+        [BASELINE_MIGRATION],
+      );
+      alreadyApplied.add(BASELINE_MIGRATION);
+    }
+  }
 
   const applied: string[] = [];
   const skipped: string[] = [];
@@ -98,7 +113,7 @@ export async function runStartupMigrations(options: {
 }): Promise<{ applied: string[]; skipped: string[] }> {
   const dir = options.migrationsDir ?? resolveDefaultMigrationsDir();
   if (!fs.existsSync(dir)) {
-    return { applied: [], skipped: [] };
+    throw new Error(`Migrations directory not found: ${dir}`);
   }
 
   const client = new pg.Client({

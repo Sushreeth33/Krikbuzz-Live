@@ -148,10 +148,11 @@ async function startServer(): Promise<void> {
         console.log(`[migrate] applied: ${mig.applied.join(", ")}`);
       }
     } catch (err) {
-      console.warn(
+      console.error(
         "[migrate] startup migration failed:",
         err instanceof Error ? err.message : err,
       );
+      process.exit(1);
     }
   }
 
